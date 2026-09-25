@@ -1,0 +1,12 @@
+# Pastas das IDEs
+.idea/
+*.iml
+.vscode/
+
+# Arquivos compilados do Backend
+backend/target/
+
+# configurações locais do Backend
+backend/.env
+backend/src/main/resources/application.properties
+backend/application-dev.properties
