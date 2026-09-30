@@ -38,28 +38,33 @@ export default function MapaCuiabaScreen() {
   ];
 
   useEffect(() => {
-    // ... (Mantenha o seu useEffect exatamente como está)
     async function inicializarDados() {
       try {
-        let { status } = await Location.requestForegroundPermissionsAsync();
+        const { status } = await Location.requestForegroundPermissionsAsync();
+
         if (status === 'granted') {
-          let location = await Location.getCurrentPositionAsync({});
-          const coords = { lat: location.coords.latitude, lng: location.coords.longitude };
+          const location = await Location.getCurrentPositionAsync({});
+          const coords = {
+            lat: location.coords.latitude,
+            lng: location.coords.longitude,
+          };
           setMinhaLocalizacao(coords);
           setCentroMapa(coords);
         } else {
-          setErroMsg('Permissão de GPS negada.');
+          setErroMsg('Permissão de localização negada.');
         }
 
-        const resposta = await api.get<Zona[]>('/api/zonas-risco');
-        console.log("DADOS PUROS DA API:", resposta.data)
-        setZonasRisco(resposta.data);
-      } catch (erro) {
-        setErroMsg('Erro ao conectar ao servidor.');
+        const { data } = await api.get<Zona[]>('/zonas-risco');
+        setZonasRisco(data);
+        setErroMsg(null);
+      } catch (error) {
+        console.error('Erro ao carregar dados:', error);
+        setErroMsg('Não foi possível conectar ao servidor.');
       } finally {
         setCarregando(false);
       }
     }
+
     inicializarDados();
   }, []);
 

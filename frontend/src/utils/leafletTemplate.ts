@@ -59,6 +59,17 @@ export function gerarHtmlMapa(centerLat: number, centerLng: number, marcadorUsua
           }));
         });
 
+        // Adicione isso dentro da string HTML/JS do seu leafletTemplate.ts
+        map.on('click', function(e) {
+          var data = {
+            type: 'MAP_CLICK',
+            latitude: e.latlng.lat,
+            longitude: e.latlng.lng
+          };
+          // Envia a mensagem do HTML (WebView) para o React Native
+          window.ReactNativeWebView.postMessage(JSON.stringify(data));
+        });
+        
         // Inserção dos elementos dinâmicos
         ${marcadorUsuarioJs}
         ${marcadoresOutrosJs}
