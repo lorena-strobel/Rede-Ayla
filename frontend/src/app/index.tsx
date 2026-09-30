@@ -1,12 +1,11 @@
-// src/app/index.tsx
-import React, { useState, useEffect } from 'react';
-import { StyleSheet, View, ActivityIndicator, Text, Keyboard } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context'; // Importação atualizada sem avisos!
-import * as Location from 'expo-location';
-import { api } from '../services/api';
 import axios from 'axios';
-import MapaLeaflet from '../components/MapaLeaflet';
+import * as Location from 'expo-location';
+import { useEffect, useState } from 'react';
+import { ActivityIndicator, Alert, Keyboard, Modal, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import BarraPesquisa from '../components/BarraPesquisa';
+import MapaLeaflet from '../components/MapaLeaflet';
+import { api } from '../services/api';
 
 interface Zona {
   id?: number;
@@ -25,7 +24,21 @@ export default function MapaCuiabaScreen() {
   const [carregando, setCarregando] = useState<boolean>(true);
   const [erroMsg, setErroMsg] = useState<string | null>(null);
 
+  // NOVOS ESTADOS PARA O RELATO
+  const [modalVisivel, setModalVisivel] = useState(false);
+  const [coordsRelato, setCoordsRelato] = useState<{ lat: number; lng: number } | null>(null);
+  const [enviando, setEnviando] = useState(false);
+
+  // IDs dos tipos de ocorrência criados no seu banco de dados
+  const tiposOcorrencia = [
+    { id: 1, nome: 'Assédio' },
+    { id: 2, nome: 'Assalto/Roubo' },
+    { id: 3, nome: 'Falta de Iluminação' },
+    { id: 4, nome: 'Via Esburacada' },
+  ];
+
   useEffect(() => {
+    // ... (Mantenha o seu useEffect exatamente como está)
     async function inicializarDados() {
       try {
         let { status } = await Location.requestForegroundPermissionsAsync();
@@ -38,7 +51,8 @@ export default function MapaCuiabaScreen() {
           setErroMsg('Permissão de GPS negada.');
         }
 
-        const resposta = await api.get<Zona[]>('/zonas-risco');
+        const resposta = await api.get<Zona[]>('/api/zonas-risco');
+        console.log("DADOS PUROS DA API:", resposta.data)
         setZonasRisco(resposta.data);
       } catch (erro) {
         setErroMsg('Erro ao conectar ao servidor.');
@@ -50,38 +64,58 @@ export default function MapaCuiabaScreen() {
   }, []);
 
   const buscarEndereco = async () => {
+    // ... (Mantenha o seu buscarEndereco exatamente como está)
     if (!textoBusca.trim()) return;
-    
     Keyboard.dismiss();
     setCarregando(true);
-
     try {
-      // caso cuiabá foi digitado já ele não será digitado de novo, caso contrário será adicionado na busca
       const termoBusca = textoBusca.toLowerCase().includes('cuiabá') 
         ? textoBusca 
         : `${textoBusca}, Cuiabá`;
-        
       const query = encodeURIComponent(termoBusca);
-
-      // 2. Colocamos um cabeçalho 'User-Agent' para o mapa não nos bloquear
       const resposta = await axios.get(`https://nominatim.openstreetmap.org/search?format=json&q=${query}`, {
-        headers: {
-          'User-Agent': 'AppSegurancaMulheresCuiaba/1.0'
-        }
+        headers: { 'User-Agent': 'AppSegurancaMulheresCuiaba/1.0' }
       });
-
       if (resposta.data && resposta.data.length > 0) {
-        // Pega no melhor resultado encontrado
         const resultado = resposta.data[0];
         setCentroMapa({ lat: parseFloat(resultado.lat), lng: parseFloat(resultado.lon) });
       } else {
-        alert('Endereço não encontrado. Tente digitar apenas o nome da rua ou um ponto de referência próximo.');
+        alert('Endereço não encontrado.');
       }
     } catch (error) {
-      alert('Erro na comunicação com o servidor de mapas. Verifique a sua internet.');
-      console.error(error);
+      alert('Erro na comunicação com o servidor de mapas.');
     } finally {
       setCarregando(false);
+    }
+  };
+
+  // NOVA FUNÇÃO: Acionada ao clicar no mapa
+  const handleMapClick = (coords: { latitude: number; longitude: number }) => {
+    setCoordsRelato({ lat: coords.latitude, lng: coords.longitude });
+    setModalVisivel(true);
+  };
+
+  // NOVA FUNÇÃO: Envia o POST para a API
+  const enviarRelato = async (tipoOcorrenciaId: number) => {
+    if (!coordsRelato) return;
+    setEnviando(true);
+    try {
+      await api.post('/relatos', {
+        latitude: coordsRelato.lat,
+        longitude: coordsRelato.lng,
+        usuarioId: 1, // ID fixo que criamos no banco de dados
+        tipoOcorrenciaId: tipoOcorrenciaId
+      });
+      
+      Alert.alert("Sucesso", "Ocorrência registrada e enviada para o servidor!");
+      setModalVisivel(false);
+      
+      // Opcional: Atualizar os marcadores no mapa aqui chamando a API novamente
+    } catch (error) {
+      console.error(error);
+      Alert.alert("Erro", "Não foi possível enviar o relato.");
+    } finally {
+      setEnviando(false);
     }
   };
 
@@ -111,8 +145,42 @@ export default function MapaCuiabaScreen() {
       <MapaLeaflet 
         zonasRisco={zonasRisco} 
         minhaLocalizacao={minhaLocalizacao} 
-        centroMapa={centroMapa} 
+        centroMapa={centroMapa}
+        onMapClick={handleMapClick} // NOVO: Passando a função para o mapa
       />
+
+      {/* MODAL DE RELATOS */}
+      <Modal animationType="slide" transparent={true} visible={modalVisivel}>
+        <View style={styles.modalOverlay}>
+          <View style={styles.modalContent}>
+            <Text style={styles.modalTitulo}>Registrar Ocorrência</Text>
+            <Text style={styles.modalSubtitulo}>O que aconteceu neste local?</Text>
+
+            {enviando ? (
+              <ActivityIndicator size="large" color="#e91e63" style={{ marginVertical: 20 }} />
+            ) : (
+              tiposOcorrencia.map((tipo) => (
+                <TouchableOpacity
+                  key={tipo.id}
+                  style={styles.botaoOcorrencia}
+                  onPress={() => enviarRelato(tipo.id)}
+                >
+                  <Text style={styles.textoBotao}>{tipo.nome}</Text>
+                </TouchableOpacity>
+              ))
+            )}
+
+            <TouchableOpacity
+              style={styles.botaoCancelar}
+              onPress={() => setModalVisivel(false)}
+              disabled={enviando}
+            >
+              <Text style={styles.textoCancelar}>Cancelar</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
+
     </SafeAreaView>
   );
 }
@@ -123,4 +191,53 @@ const styles = StyleSheet.create({
   loadingText: { marginTop: 10, color: '#666' },
   errorBanner: { backgroundColor: '#ff5252', padding: 10, alignItems: 'center' },
   errorText: { color: '#fff', fontWeight: 'bold' },
+  
+  // ESTILOS DA MODAL
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.5)',
+    justifyContent: 'flex-end',
+  },
+  modalContent: {
+    backgroundColor: '#FFF',
+    borderTopLeftRadius: 20,
+    borderTopRightRadius: 20,
+    padding: 24,
+    elevation: 5,
+  },
+  modalTitulo: {
+    fontSize: 20,
+    fontWeight: 'bold',
+    color: '#333',
+    marginBottom: 8,
+  },
+  modalSubtitulo: {
+    fontSize: 14,
+    color: '#666',
+    marginBottom: 20,
+  },
+  botaoOcorrencia: {
+    backgroundColor: '#f8f9fa',
+    padding: 16,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#e9ecef',
+    marginBottom: 10,
+    alignItems: 'center',
+  },
+  textoBotao: {
+    fontSize: 16,
+    fontWeight: '600',
+    color: '#333',
+  },
+  botaoCancelar: {
+    padding: 16,
+    marginTop: 10,
+    alignItems: 'center',
+  },
+  textoCancelar: {
+    color: '#dc3545',
+    fontSize: 16,
+    fontWeight: 'bold',
+  },
 });

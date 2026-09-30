@@ -15,21 +15,23 @@ interface MapaLeafletProps {
   zonasRisco: Zona[];
   minhaLocalizacao: { lat: number; lng: number } | null;
   centroMapa?: { lat: number; lng: number } | null; 
+  onMapClick?: (coords: { latitude: number; longitude: number }) => void; // NOVO: Propriedade para enviar o clique
 }
 
-export default function MapaLeaflet({ zonasRisco, minhaLocalizacao, centroMapa }: MapaLeafletProps) {
+export default function MapaLeaflet({ zonasRisco, minhaLocalizacao, centroMapa, onMapClick }: MapaLeafletProps) {
   const defaultLat = -15.6014;
   const defaultLng = -56.0979;
 
   const centerLat = centroMapa ? centroMapa.lat : (minhaLocalizacao ? minhaLocalizacao.lat : defaultLat);
   const centerLng = centroMapa ? centroMapa.lng : (minhaLocalizacao ? minhaLocalizacao.lng : defaultLng);
 
-  const marcadoresZonasJs = zonasRisco.map(zona => `
+  // ... (mantenha os seus marcadoresZonasJs, marcadorUsuarioJs, marcadorBuscaJs e rotaJs como estão) ...
+  const marcadoresZonasJs = Array.isArray(zonasRisco) ? zonasRisco.map(zona => `
     try {
-      L.marker([${zona.latitude}, ${zona.longitude}], {icon: iconeRisco}).addTo(map)
-        .bindPopup('<b>${zona.nomeZona || 'Zona'}</b><br>Alerta: ${zona.nivelAlerta || 'N/A'}');
-    } catch(e) {}
-  `).join('\n');
+        L.marker([${zona.latitude}, ${zona.longitude}], {icon: iconeRisco}).addTo(map)
+            .bindPopup('<b>${zona.nomeZona || 'Zona'}</b><br>Alerta: ${zona.nivelAlerta || 'N/A'}');
+        } catch(e) {}
+    `).join('\n') : '';
 
   const marcadorUsuarioJs = minhaLocalizacao ? `
     try {
@@ -45,20 +47,15 @@ export default function MapaLeaflet({ zonasRisco, minhaLocalizacao, centroMapa }
     } catch(e) {}
   ` : '';
  
-  // centroMapa é usado duas vezes para verificiar se o destino existe e se ele não está vazio
   const rotaJs = (minhaLocalizacao && centroMapa && centroMapa !== minhaLocalizacao) ? `
     fetch('https://router.project-osrm.org/route/v1/driving/${minhaLocalizacao.lng},${minhaLocalizacao.lat};${centroMapa.lng},${centroMapa.lat}?overview=full&geometries=geojson')
       .then(res => res.json())
       .then(data => {
         if (data.routes && data.routes.length > 0) {
           var routeCoords = data.routes[0].geometry;
-          
-          // Desenha a linha da rota no mapa 
           var routeLayer = L.geoJSON(routeCoords, {
             style: { color: '#e91e63', weight: 5, opacity: 0.8 }
           }).addTo(map);
-          
-          // Truque de UX: Afasta o zoom automaticamente para a usuária ver a rota inteira na tela
           map.fitBounds(routeLayer.getBounds(), { padding: [40, 40] });
         }
       })
@@ -67,6 +64,17 @@ export default function MapaLeaflet({ zonasRisco, minhaLocalizacao, centroMapa }
 
   const htmlFinal = gerarHtmlMapa(centerLat, centerLng, marcadorUsuarioJs, marcadoresZonasJs + marcadorBuscaJs, rotaJs);
 
+  const handleMessage = (event: any) => {
+    try {
+      const data = JSON.parse(event.nativeEvent.data);
+      if (data.type === 'MAP_CLICK' && onMapClick) {
+        onMapClick({ latitude: data.latitude, longitude: data.longitude });
+      }
+    } catch (error) {
+      console.log("Erro ao processar clique no mapa", error);
+    }
+  };
+
   return (
     <WebView
       originWhitelist={['*']}
@@ -74,6 +82,7 @@ export default function MapaLeaflet({ zonasRisco, minhaLocalizacao, centroMapa }
       style={styles.map}
       scrollEnabled={false} 
       bounces={false}
+      onMessage={handleMessage} // NOVO: Conecta a função à WebView
     />
   );
 }
