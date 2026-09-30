@@ -1,6 +1,7 @@
 package com.ayla.rede_ayla_api.service;
 
 import com.ayla.rede_ayla_api.dto.RelatoDTO;
+import com.ayla.rede_ayla_api.dto.RelatoResponseDTO;
 import com.ayla.rede_ayla_api.model.Relato;
 import com.ayla.rede_ayla_api.model.TipoOcorrencia;
 import com.ayla.rede_ayla_api.model.Usuario;
@@ -16,6 +17,7 @@ import org.springframework.stereotype.Service;
 
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.stream.Collectors;
 
 @Service
 public class RelatoService {
@@ -29,16 +31,14 @@ public class RelatoService {
     @Autowired
     private TipoOcorrenciaRepository tipoOcorrenciaRepository;
 
-    // SRID 4326 é o padrão mundial de coordenadas GPS WGS84
     private final GeometryFactory geometryFactory = new GeometryFactory(new PrecisionModel(), 4326);
 
-    public Relato salvar(RelatoDTO dto) {
+    public RelatoResponseDTO salvar(RelatoDTO dto) {
         Relato relato = new Relato();
         relato.setDataCriacao(LocalDateTime.now());
         relato.setDataAtualizacao(LocalDateTime.now());
         relato.setStatus("PENDENTE");
 
-        // Cria o Ponto PostGIS: Longitude (X), Latitude (Y)
         Point ponto = geometryFactory.createPoint(new Coordinate(dto.getLongitude(), dto.getLatitude()));
         relato.setLocalizacao(ponto);
 
@@ -50,10 +50,36 @@ public class RelatoService {
         relato.setUsuario(usuario);
         relato.setTipoOcorrencia(tipo);
 
-        return relatoRepository.save(relato);
+        Relato relatoSalvo = relatoRepository.save(relato);
+
+        return converterParaResponseDTO(relatoSalvo);
     }
 
-    public List<Relato> listarTodos() {
-        return relatoRepository.findAll();
+    public List<RelatoResponseDTO> listarTodos() {
+        return relatoRepository.findAll()
+                .stream()
+                .map(this::converterParaResponseDTO)
+                .collect(Collectors.toList());
+    }
+
+    private RelatoResponseDTO converterParaResponseDTO(Relato relato) {
+        RelatoResponseDTO dto = new RelatoResponseDTO();
+        dto.setId(relato.getId());
+
+        if (relato.getLocalizacao() != null) {
+            dto.setLatitude(relato.getLocalizacao().getY()); // Y = Latitude
+            dto.setLongitude(relato.getLocalizacao().getX()); // X = Longitude
+        }
+
+        dto.setStatus(relato.getStatus());
+        dto.setDataCriacao(relato.getDataCriacao());
+
+        if (relato.getTipoOcorrencia() != null) {
+            dto.setTipoOcorrenciaNome(relato.getTipoOcorrencia().getNome());
+            dto.setGravidade(relato.getTipoOcorrencia().getGravidade());
+            dto.setNivelGravidade(relato.getTipoOcorrencia().getNivelGravidade());
+        }
+
+        return dto;
     }
 }
