@@ -24,12 +24,11 @@ export default function MapaCuiabaScreen() {
   const [carregando, setCarregando] = useState<boolean>(true);
   const [erroMsg, setErroMsg] = useState<string | null>(null);
 
-  // NOVOS ESTADOS PARA O RELATO
   const [modalVisivel, setModalVisivel] = useState(false);
   const [coordsRelato, setCoordsRelato] = useState<{ lat: number; lng: number } | null>(null);
   const [enviando, setEnviando] = useState(false);
 
-  // IDs dos tipos de ocorrência criados no seu banco de dados
+  // IDs dos tipos de ocorrência criados no banco de dados
   const tiposOcorrencia = [
     { id: 1, nome: 'Assédio' },
     { id: 2, nome: 'Assalto/Roubo' },
@@ -69,7 +68,6 @@ export default function MapaCuiabaScreen() {
   }, []);
 
   const buscarEndereco = async () => {
-    // ... (Mantenha o seu buscarEndereco exatamente como está)
     if (!textoBusca.trim()) return;
     Keyboard.dismiss();
     setCarregando(true);
@@ -94,13 +92,11 @@ export default function MapaCuiabaScreen() {
     }
   };
 
-  // NOVA FUNÇÃO: Acionada ao clicar no mapa
   const handleMapClick = (coords: { latitude: number; longitude: number }) => {
     setCoordsRelato({ lat: coords.latitude, lng: coords.longitude });
     setModalVisivel(true);
   };
 
-  // NOVA FUNÇÃO: Envia o POST para a API
   const enviarRelato = async (tipoOcorrenciaId: number) => {
     if (!coordsRelato) return;
     setEnviando(true);
@@ -108,14 +104,13 @@ export default function MapaCuiabaScreen() {
       await api.post('/relatos', {
         latitude: coordsRelato.lat,
         longitude: coordsRelato.lng,
-        usuarioId: 1, // ID fixo que criamos no banco de dados
+        usuarioId: 1, 
         tipoOcorrenciaId: tipoOcorrenciaId
       });
       
       Alert.alert("Sucesso", "Ocorrência registrada e enviada para o servidor!");
       setModalVisivel(false);
       
-      // Opcional: Atualizar os marcadores no mapa aqui chamando a API novamente
     } catch (error) {
       console.error(error);
       Alert.alert("Erro", "Não foi possível enviar o relato.");
@@ -151,7 +146,7 @@ export default function MapaCuiabaScreen() {
         zonasRisco={zonasRisco} 
         minhaLocalizacao={minhaLocalizacao} 
         centroMapa={centroMapa}
-        onMapClick={handleMapClick} // NOVO: Passando a função para o mapa
+        onMapClick={handleMapClick} 
       />
 
       {/* MODAL DE RELATOS */}

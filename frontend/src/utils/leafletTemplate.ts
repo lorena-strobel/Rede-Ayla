@@ -29,7 +29,6 @@ export function gerarHtmlMapa(centerLat: number, centerLng: number, marcadorUsua
           attribution: '&copy; OpenStreetMap contributors'
         }).addTo(map);
 
-        // Ícones personalizados (exemplo básico ou padrão do Leaflet)
         var iconeRisco = L.icon({
           iconUrl: 'https://raw.githubusercontent.com/pointhi/leaflet-color-markers/master/img/marker-icon-red.png',
           shadowUrl: 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/images/marker-shadow.png',
@@ -48,7 +47,6 @@ export function gerarHtmlMapa(centerLat: number, centerLng: number, marcadorUsua
           shadowSize: [41, 41]
         });
 
-        // Evento de clique no mapa para registrar ocorrência
         map.on('click', function(e) {
           var lat = e.latlng.lat;
           var lng = e.latlng.lng;
@@ -59,7 +57,6 @@ export function gerarHtmlMapa(centerLat: number, centerLng: number, marcadorUsua
           }));
         });
 
-        // Adicione isso dentro da string HTML/JS do seu leafletTemplate.ts
         map.on('click', function(e) {
           var data = {
             type: 'MAP_CLICK',
