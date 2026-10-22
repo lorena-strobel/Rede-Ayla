@@ -18,6 +18,7 @@
         "monochromeImage": "./assets/images/android-icon-monochrome.png"
       },
       "predictiveBackGestureEnabled": false,
+      "usesCleartextTraffic": true,
       "package": "com.anonymous.frontend"
     },
     "web": {
@@ -33,11 +34,23 @@
           "image": "./assets/images/splash-icon.png",
           "imageWidth": 76
         }
+      ],
+      [
+        "@rnmapbox/maps",
+        {
+          "RNMapboxMapsDownloadToken": "sk.eyJ1IjoibG9yZW5hc3Ryb2JlbCIsImEiOiJjbXZpOWFtYTgwMWlpMndvYjhvbTAwdG02In0.BFtu2Aiocs7NqIZ_8I4BIg"
+        }
       ]
     ],
     "experiments": {
       "typedRoutes": true,
       "reactCompiler": true
+    },
+    "extra": {
+      "router": {},
+      "eas": {
+        "projectId": "fd20e6a1-9df8-41a2-85d6-15b776d83971"
+      }
     }
   }
 }
