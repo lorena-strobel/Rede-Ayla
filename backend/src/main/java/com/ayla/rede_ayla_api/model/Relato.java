@@ -25,6 +25,11 @@ public class Relato {
     @Column(nullable = false)
     private String status;
 
+    @Column(columnDefinition = "TEXT")
+    private String descricao;
+
+    private LocalDateTime dataOcorrencia;
+
     @ManyToOne
     @JoinColumn(name= "usuario_id", nullable = false)
     private Usuario usuario;
@@ -49,6 +54,12 @@ public class Relato {
 
     public String getStatus() { return status; }
     public void setStatus(String status) { this.status = status; }
+
+    public String getDescricao() { return descricao; }
+    public void setDescricao(String descricao) { this.descricao = descricao; }
+
+    public LocalDateTime getDataOcorrencia() { return dataOcorrencia; }
+    public void setDataOcorrencia(LocalDateTime dataOcorrencia) { this.dataOcorrencia = dataOcorrencia; }
 
     public Usuario getUsuario() { return usuario; }
     public void setUsuario(Usuario usuario) { this.usuario = usuario; }

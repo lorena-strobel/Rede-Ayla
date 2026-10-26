@@ -1,10 +1,14 @@
 package com.ayla.rede_ayla_api.dto;
 
+import java.time.LocalDateTime;
+
 public class RelatoDTO {
     private Double latitude;
     private Double longitude;
     private Long usuarioId;
     private Long tipoOcorrenciaId;
+    private String descricao;
+    private LocalDateTime dataOcorrencia;
 
     public RelatoDTO() {}
 
@@ -19,4 +23,10 @@ public class RelatoDTO {
 
     public Long getTipoOcorrenciaId() { return tipoOcorrenciaId; }
     public void setTipoOcorrenciaId(Long tipoOcorrenciaId) { this.tipoOcorrenciaId = tipoOcorrenciaId; }
+
+    public String getDescricao() { return descricao; }
+    public void setDescricao(String descricao) { this.descricao = descricao; }
+
+    public LocalDateTime getDataOcorrencia() { return dataOcorrencia; }
+    public void setDataOcorrencia(LocalDateTime dataOcorrencia) { this.dataOcorrencia = dataOcorrencia; }
 }

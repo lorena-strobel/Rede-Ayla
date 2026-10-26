@@ -31,6 +31,9 @@ public class RelatoService {
     @Autowired
     private TipoOcorrenciaRepository tipoOcorrenciaRepository;
 
+    @Autowired
+    private CalculoRiscoService calculoRiscoService;
+
     private final GeometryFactory geometryFactory = new GeometryFactory(new PrecisionModel(), 4326);
 
     public RelatoResponseDTO salvar(RelatoDTO dto) {
@@ -49,8 +52,17 @@ public class RelatoService {
 
         relato.setUsuario(usuario);
         relato.setTipoOcorrencia(tipo);
+        relato.setDescricao(dto.getDescricao());
+        relato.setDataOcorrencia(dto.getDataOcorrencia() != null ? dto.getDataOcorrencia() : LocalDateTime.now());
 
         Relato relatoSalvo = relatoRepository.save(relato);
+
+        // Atualiza a classificação de risco das zonas impactadas
+        try {
+            calculoRiscoService.recalcularTodasZonas();
+        } catch (Exception e) {
+            // Continua mesmo se houver aviso no cálculo
+        }
 
         return converterParaResponseDTO(relatoSalvo);
     }
@@ -73,6 +85,8 @@ public class RelatoService {
 
         dto.setStatus(relato.getStatus());
         dto.setDataCriacao(relato.getDataCriacao());
+        dto.setDescricao(relato.getDescricao());
+        dto.setDataOcorrencia(relato.getDataOcorrencia() != null ? relato.getDataOcorrencia() : relato.getDataCriacao());
 
         if (relato.getTipoOcorrencia() != null) {
             dto.setTipoOcorrenciaNome(relato.getTipoOcorrencia().getNome());

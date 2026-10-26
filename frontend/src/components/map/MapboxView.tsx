@@ -1,35 +1,138 @@
 import Mapbox from '@rnmapbox/maps';
 import * as Location from 'expo-location';
-import { useEffect, useState } from 'react';
-import { Alert, Modal, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { useEffect, useRef, useState } from 'react';
+import {
+    ActivityIndicator,
+    Alert,
+    Modal,
+    ScrollView,
+    Text,
+    TextInput,
+    TouchableOpacity,
+    View,
+} from 'react-native';
+import { api } from '../../services/api';
 import BarraPesquisa from "./BarraPesquisa";
+import { styles } from './MapboxView.styles';
 
 const MAPBOX_TOKEN = process.env.EXPO_PUBLIC_MAPBOX_TOKEN || '';
 Mapbox.setAccessToken(MAPBOX_TOKEN);
 
+interface ZonaRiscoItem {
+    id: number;
+    nomeZona: string;
+    nivelAlerta: number;
+    raioAbrangencia: number;
+    latitude: number;
+    longitude: number;
+}
+
+interface TipoOcorrenciaItem {
+    id: number;
+    nome: string;
+    gravidade?: string;
+    nivelGravidade?: number;
+}
+
+interface RelatoItem {
+    id: number;
+    latitude: number;
+    longitude: number;
+    tipoOcorrenciaNome?: string;
+    gravidade?: string;
+    nivelGravidade?: number;
+    status: string;
+    descricao?: string;
+    dataCriacao?: string;
+    dataOcorrencia?: string;
+}
+
+interface OpcaoRota {
+    id: string;
+    geometry: any;
+    distanciaKm: string;
+    tempoMin: string;
+    duracaoSegundos: number;
+    quantidadeZonasCruzadas: number;
+    scoreRisco: number;
+    recomendadaAyla: boolean;
+    justificativa: string;
+    zonasNomes: string[];
+}
+
+const TIPOS_FALLBACK: TipoOcorrenciaItem[] = [
+    { id: 1, nome: 'Assédio', gravidade: 'ALTA', nivelGravidade: 4 },
+    { id: 2, nome: 'Assalto/Roubo', gravidade: 'CRITICA', nivelGravidade: 5 },
+    { id: 3, nome: 'Iluminação Precária', gravidade: 'MEDIA', nivelGravidade: 2 },
+    { id: 4, nome: 'Via Deserta/Perigosa', gravidade: 'MEDIA', nivelGravidade: 3 },
+    { id: 5, nome: 'Outros', gravidade: 'BAIXA', nivelGravidade: 1 },
+];
+
 export default function MapboxView() {
-    const [zonasRisco, setZonasRisco] = useState([]);
+    const cameraRef = useRef<Mapbox.Camera>(null);
+
+    const [zonasRisco, setZonasRisco] = useState<ZonaRiscoItem[]>([]);
+    const [relatos, setRelatos] = useState<RelatoItem[]>([]);
+    const [tiposOcorrencia, setTiposOcorrencia] = useState<TipoOcorrenciaItem[]>(TIPOS_FALLBACK);
 
     // Estados para a Rota e Pesquisa
     const [textoBusca, setTextoBusca] = useState('');
     const [userLocation, setUserLocation] = useState<number[] | null>(null);
     const [destinoCoords, setDestinoCoords] = useState<number[] | null>(null);
-    const [rotaGeoJSON, setRotaGeoJSON] = useState<any>(null);
+    const [destinoNome, setDestinoNome] = useState<string>('');
+    const [buscandoRotas, setBuscandoRotas] = useState(false);
+
+    // Roteirização Comparativa (Pilar 2)
+    const [opcoesRotas, setOpcoesRotas] = useState<OpcaoRota[]>([]);
+    const [rotaAtivaId, setRotaAtivaId] = useState<string | null>(null);
+
+    // Legenda visível/oculta
+    const [legendaVisivel, setLegendaVisivel] = useState(false);
 
     // Estados para o Formulário de Ocorrência
     const [modalVisivel, setModalVisivel] = useState(false);
     const [coordSelecionada, setCoordSelecionada] = useState<number[] | null>(null);
-    const [tipoOcorrencia, setTipoOcorrencia] = useState('');
+    const [tipoSelecionado, setTipoSelecionado] = useState<TipoOcorrenciaItem | null>(null);
     const [descricao, setDescricao] = useState('');
+    const [enviando, setEnviando] = useState(false);
 
-    // Tipos de ocorrências disponíveis para seleção
-    const tiposDisponiveis = ['Assédio', 'Assalto/Roubo', 'Iluminação Precária', 'Via Esburacada', 'Outros'];
+    const carregarZonasRisco = async () => {
+        try {
+            const res = await api.get('/zonas-risco');
+            if (Array.isArray(res.data)) {
+                setZonasRisco(res.data);
+            }
+        } catch (error) {
+            console.warn("Aviso ao buscar zonas de risco:", error);
+        }
+    };
+
+    const carregarTiposOcorrencia = async () => {
+        try {
+            const res = await api.get('/tipos-ocorrencia');
+            if (Array.isArray(res.data) && res.data.length > 0) {
+                setTiposOcorrencia(res.data);
+            }
+        } catch (error) {
+            console.warn("Usando tipos de ocorrência locais:", error);
+        }
+    };
+
+    const carregarRelatos = async () => {
+        try {
+            const res = await api.get('/relatos');
+            if (Array.isArray(res.data)) {
+                setRelatos(res.data);
+            }
+        } catch (error) {
+            console.warn("Aviso ao buscar relatos existentes:", error);
+        }
+    };
 
     useEffect(() => {
-        fetch('http://localhost:8080/api/zonas-risco')
-            .then(response => response.json())
-            .then(data => setZonasRisco(data))
-            .catch(error => console.error("Erro ao buscar zonas de risco:", error));
+        carregarZonasRisco();
+        carregarTiposOcorrencia();
+        carregarRelatos();
     }, []);
 
     useEffect(() => {
@@ -41,162 +144,617 @@ export default function MapboxView() {
             }
 
             let location = await Location.getCurrentPositionAsync({});
-            setUserLocation([location.coords.longitude, location.coords.latitude]);
+            const userCoords = [location.coords.longitude, location.coords.latitude];
+            setUserLocation(userCoords);
+
+            cameraRef.current?.setCamera({
+                centerCoordinate: userCoords,
+                zoomLevel: 14,
+                animationDuration: 1500,
+                animationMode: 'flyTo',
+            });
         })();
     }, []);
 
+    /**
+     * Busca de alta precisão geográfica focada em Cuiabá e Várzea Grande - MT.
+     * Utiliza OpenStreetMap (Nominatim) com Bounding Box metropolitano prioritário,
+     * garantindo localização imediata de pontos de interesse comerciais e públicos
+     * (ex: Shopping Pantanal, Shopping Estação, Arena Pantanal, UFMT, hospitais e avenidas),
+     * com fallback inteligente para o Mapbox Places Geocoding API.
+     */
+    const resolverCoordenadasDestino = async (
+        termo: string,
+        origem: [number, number]
+    ): Promise<{ coords: [number, number]; nomeFormatado: string } | null> => {
+        const userLng = origem[0];
+        const userLat = origem[1];
+        const termoLimpo = termo.trim();
+
+        // 1. Tenta OpenStreetMap (Nominatim) delimitado estritamente em Cuiabá e Várzea Grande
+        try {
+            const urlOsmLocal = `https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(termoLimpo)}&format=json&limit=5&countrycodes=br&viewbox=-56.35,-15.40,-55.80,-15.80&bounded=1`;
+            const resOsmLocal = await fetch(urlOsmLocal, {
+                headers: { 'User-Agent': 'RedeAylaApp/1.0 (contato@redeayla.com.br)' }
+            });
+            const dadosOsmLocal = await resOsmLocal.json();
+
+            if (Array.isArray(dadosOsmLocal) && dadosOsmLocal.length > 0) {
+                // Normaliza texto sem acentos e em minúsculas para encontrar o melhor match
+                const normalizar = (s: string) =>
+                    s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+
+                const termos = normalizar(termoLimpo).split(/\s+/).filter(t => t.length > 2);
+
+                // Prioriza o resultado cujo nome contém todas as palavras pesquisadas (ex: "shopping" e "estacao")
+                const matchExato = dadosOsmLocal.find((item: any) => {
+                    const nomeNorm = normalizar(item.display_name || '');
+                    return termos.every(t => nomeNorm.includes(t));
+                });
+
+                // Se houver correspondência exata das palavras, usa ela! Se não, usa o primeiro da relevância do Nominatim
+                const escolhido = matchExato || dadosOsmLocal[0];
+                const partes = escolhido.display_name.split(',');
+                const nomeCurto = partes.slice(0, Math.min(3, partes.length)).join(',').trim();
+                return {
+                    coords: [parseFloat(escolhido.lon), parseFloat(escolhido.lat)],
+                    nomeFormatado: nomeCurto
+                };
+            }
+        } catch (e) {
+            console.warn("Aviso na busca OSM Bounded:", e);
+        }
+
+        // 2. Tenta OpenStreetMap especificando Cuiabá MT caso a busca seja de bairro ou termo curto
+        try {
+            const urlOsmCuiaba = `https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(termoLimpo + ' Cuiabá MT')}&format=json&limit=5&countrycodes=br`;
+            const resOsmCuiaba = await fetch(urlOsmCuiaba, {
+                headers: { 'User-Agent': 'RedeAylaApp/1.0 (contato@redeayla.com.br)' }
+            });
+            const dadosOsmCuiaba = await resOsmCuiaba.json();
+
+            if (Array.isArray(dadosOsmCuiaba) && dadosOsmCuiaba.length > 0) {
+                const normalizar = (s: string) =>
+                    s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+
+                const termos = normalizar(termoLimpo).split(/\s+/).filter(t => t.length > 2);
+
+                const matchExato = dadosOsmCuiaba.find((item: any) => {
+                    const nomeNorm = normalizar(item.display_name || '');
+                    return termos.every(t => nomeNorm.includes(t));
+                });
+
+                const escolhido = matchExato || dadosOsmCuiaba[0];
+                const partes = escolhido.display_name.split(',');
+                const nomeCurto = partes.slice(0, Math.min(3, partes.length)).join(',').trim();
+                return {
+                    coords: [parseFloat(escolhido.lon), parseFloat(escolhido.lat)],
+                    nomeFormatado: nomeCurto
+                };
+            }
+        } catch (e) {
+            console.warn("Aviso na busca OSM Cuiabá:", e);
+        }
+
+        // 3. Fallback: Mapbox Places Geocoding API com proximity e bounding box de Cuiabá
+        const bboxCuiaba = '-56.35,-15.80,-55.70,-15.35';
+        try {
+            let geocodeUrl = `https://api.mapbox.com/geocoding/v5/mapbox.places/${encodeURIComponent(termoLimpo)}.json?access_token=${MAPBOX_TOKEN}&limit=5&country=br&language=pt&proximity=${userLng},${userLat}&bbox=${bboxCuiaba}`;
+            let geoRes = await fetch(geocodeUrl);
+            let geoData = await geoRes.json();
+
+            if (geoData.features && geoData.features.length > 0) {
+                const feature = geoData.features[0];
+                return {
+                    coords: feature.center,
+                    nomeFormatado: feature.text || feature.place_name
+                };
+            }
+
+            // 4. Fallback final: Mapbox Places Geocoding sem restrição estrita de bbox
+            geocodeUrl = `https://api.mapbox.com/geocoding/v5/mapbox.places/${encodeURIComponent(termoLimpo)}.json?access_token=${MAPBOX_TOKEN}&limit=5&country=br&language=pt&proximity=${userLng},${userLat}`;
+            geoRes = await fetch(geocodeUrl);
+            geoData = await geoRes.json();
+
+            if (geoData.features && geoData.features.length > 0) {
+                const feature = geoData.features[0];
+                return {
+                    coords: feature.center,
+                    nomeFormatado: feature.text || feature.place_name
+                };
+            }
+        } catch (e) {
+            console.warn("Aviso na busca Mapbox Geocoding:", e);
+        }
+
+        return null;
+    };
+
     const buscarRota = async () => {
-        if (!textoBusca) return;
+        if (!textoBusca.trim()) return;
         if (!userLocation) {
             Alert.alert("Aguarde", "Ainda estamos buscando sua localização pelo GPS.");
             return;
         }
 
+        setBuscandoRotas(true);
         try {
-            // Adicionado country=br e language=pt para melhorar a precisão no Brasil
-            const query = encodeURIComponent(textoBusca);
-            const geocodeUrl = `https://api.mapbox.com/geocoding/v5/mapbox.places/${query}.json?access_token=${MAPBOX_TOKEN}&limit=1&country=br&language=pt`;
+            const userLng = userLocation[0];
+            const userLat = userLocation[1];
 
-            const geoRes = await fetch(geocodeUrl);
-            const geoData = await geoRes.json();
+            const resultadoDestino = await resolverCoordenadasDestino(textoBusca, [userLng, userLat]);
 
-            if (!geoData.features || geoData.features.length === 0) {
-                Alert.alert("Ops", "Não encontramos esse local. Tente outro nome.");
+            if (!resultadoDestino) {
+                Alert.alert(
+                    "Local não encontrado",
+                    `Não conseguimos encontrar "${textoBusca}". Tente digitar um ponto de referência, avenida ou bairro (ex: "Shopping Pantanal", "Arena Pantanal", "Shopping Estação", "Centro Cuiabá").`
+                );
+                setBuscandoRotas(false);
                 return;
             }
 
-            const destino = geoData.features[0].center;
+            const destino = resultadoDestino.coords;
             setDestinoCoords(destino);
+            setDestinoNome(resultadoDestino.nomeFormatado);
 
-            const directionsUrl = `https://api.mapbox.com/directions/v5/mapbox/driving/${userLocation[0]},${userLocation[1]};${destino[0]},${destino[1]}?geometries=geojson&access_token=${MAPBOX_TOKEN}`;
+            // 1. Mapbox Directions solicitando rotas alternativas (Pilar 2)
+            const directionsUrl = `https://api.mapbox.com/directions/v5/mapbox/driving/${userLocation[0]},${userLocation[1]};${destino[0]},${destino[1]}?geometries=geojson&alternatives=true&access_token=${MAPBOX_TOKEN}&overview=full`;
 
             const dirRes = await fetch(directionsUrl);
             const dirData = await dirRes.json();
 
-            if (dirData.routes && dirData.routes.length > 0) {
-                setRotaGeoJSON(dirData.routes[0].geometry);
+            if (!dirData.routes || dirData.routes.length === 0) {
+                Alert.alert("Aviso", "Nenhuma rota viável encontrada para este destino.");
+                setBuscandoRotas(false);
+                return;
             }
+
+            // 2. Prepara as rotas candidatas para avaliação espacial no Backend PostGIS
+            const rotasParaAvaliar = dirData.routes.map((r: any, idx: number) => ({
+                id: `rota-${idx}`,
+                coordenadas: r.geometry.coordinates,
+                distanciaMetros: r.distance,
+                duracaoSegundos: r.duration,
+            }));
+
+            let avaliacoesBackend: any[] = [];
+            try {
+                const resAvaliacao = await api.post('/rotas/avaliar-risco', { rotas: rotasParaAvaliar });
+                if (Array.isArray(resAvaliacao.data)) {
+                    avaliacoesBackend = resAvaliacao.data;
+                }
+            } catch (err) {
+                console.warn("Aviso ao avaliar rotas no backend:", err);
+            }
+
+            // 3. Cruza os dados do Mapbox com a pontuação de risco calculada pelo PostGIS
+            const rotasProcessadas: OpcaoRota[] = dirData.routes.map((r: any, idx: number) => {
+                const id = `rota-${idx}`;
+                const av = avaliacoesBackend.find((a: any) => a.rotaId === id);
+                const km = (r.distance / 1000).toFixed(1);
+                const min = Math.ceil(r.duration / 60);
+
+                return {
+                    id,
+                    geometry: r.geometry,
+                    distanciaKm: `${km} km`,
+                    tempoMin: `${min} min`,
+                    duracaoSegundos: r.duration,
+                    quantidadeZonasCruzadas: av ? av.quantidadeZonasCruzadas : 0,
+                    scoreRisco: av ? av.scoreRiscoTotal : 0,
+                    recomendadaAyla: av ? av.recomendadaAyla : (idx === 0),
+                    justificativa: av?.justificativa || (idx === 0 ? "Rota padrão" : "Rota alternativa"),
+                    zonasNomes: av?.zonasCruzadasNomes || [],
+                };
+            });
+
+            setOpcoesRotas(rotasProcessadas);
+
+            // Seleciona a recomendada pela Rede Ayla (menor risco)
+            const melhor = rotasProcessadas.find(rt => rt.recomendadaAyla) || rotasProcessadas[0];
+            setRotaAtivaId(melhor.id);
+
+            // Enquadra a rota inteira na tela
+            const centroLng = (userLocation[0] + destino[0]) / 2;
+            const centroLat = (userLocation[1] + destino[1]) / 2;
+
+            cameraRef.current?.setCamera({
+                centerCoordinate: [centroLng, centroLat],
+                zoomLevel: 12,
+                animationDuration: 1500,
+                animationMode: 'flyTo',
+            });
         } catch (error) {
             console.error("Erro na busca de rota:", error);
-            Alert.alert("Erro", "Falha ao traçar a rota de navegação.");
+            Alert.alert("Erro", "Falha ao traçar e avaliar as rotas de navegação.");
+        } finally {
+            setBuscandoRotas(false);
         }
     };
 
-    // 1. Ao clicar no mapa, abre o modal e salva a coordenada clicada
+    const limparRota = () => {
+        setOpcoesRotas([]);
+        setRotaAtivaId(null);
+        setDestinoCoords(null);
+        setDestinoNome('');
+        setTextoBusca('');
+        if (userLocation) {
+            cameraRef.current?.setCamera({
+                centerCoordinate: userLocation,
+                zoomLevel: 14,
+                animationDuration: 1000,
+                animationMode: 'flyTo',
+            });
+        }
+    };
+
+    // Ao clicar no mapa, salva coordenada e abre o modal
     const lidarComCliqueNoMapa = (evento: any) => {
         const coordenadas = evento.geometry.coordinates;
         setCoordSelecionada(coordenadas);
         setModalVisivel(true);
     };
 
-    // 2. Envia os dados para o seu backend Spring Boot
-    const registrarOcorrencia = () => {
-        if (!tipoOcorrencia) {
+    // Envia os dados para a API Spring Boot
+    const registrarOcorrencia = async () => {
+        if (!tipoSelecionado) {
             Alert.alert("Atenção", "Selecione o tipo de ocorrência.");
             return;
         }
 
-        const novaOcorrencia = {
-            tipo: tipoOcorrencia,
-            descricao: descricao,
-            longitude: coordSelecionada?.[0],
-            latitude: coordSelecionada?.[1]
+        if (!coordSelecionada) {
+            Alert.alert("Atenção", "Coordenadas não identificadas. Clique novamente no mapa.");
+            return;
+        }
+
+        const payload = {
+            latitude: coordSelecionada[1],
+            longitude: coordSelecionada[0],
+            descricao: descricao.trim(),
+            tipoOcorrenciaId: tipoSelecionado.id,
+            usuarioId: 1, // Usuário padrão para desenvolvimento
         };
 
-        console.log("Enviando para a API:", novaOcorrencia);
-
-        // TODO: Descomente e ajuste a URL abaixo para o seu endpoint real de ocorrências no Java
-        /*
-        fetch('http://localhost:8080/api/ocorrencias', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(novaOcorrencia)
-        })
-        .then(res => res.json())
-        .then(() => {
-            Alert.alert("Sucesso", "Ocorrência registrada!");
+        setEnviando(true);
+        try {
+            await api.post('/relatos', payload);
+            Alert.alert("Sucesso", `Relato de '${tipoSelecionado.nome}' registrado com sucesso!`);
             fecharModal();
-        })
-        .catch(err => console.error(err));
-        */
-
-        // Por enquanto, apenas fecha e simula o sucesso
-        Alert.alert("Sucesso", `Ocorrência de '${tipoOcorrencia}' registrada!`);
-        fecharModal();
+            carregarRelatos();
+            carregarZonasRisco(); // Atualiza também os níveis das zonas recalculadas
+        } catch (err: any) {
+            console.error("Erro ao salvar relato:", err);
+            Alert.alert("Erro", "Não foi possível enviar o relato. Verifique a conexão com o servidor.");
+        } finally {
+            setEnviando(false);
+        }
     };
 
     const fecharModal = () => {
         setModalVisivel(false);
-        setTipoOcorrencia('');
+        setTipoSelecionado(null);
         setDescricao('');
         setCoordSelecionada(null);
     };
 
+    const obterCorPorNivelAlerta = (nivel: number) => {
+        if (nivel >= 4) return '#E53935'; // Vermelho (Risco Alto/Crítico)
+        if (nivel === 3) return '#FB8C00'; // Laranja (Risco Médio / Noturno)
+        if (nivel === 2) return '#FDD835'; // Amarelo (Risco Moderado)
+        return '#43A047'; // Verde (Risco Baixo)
+    };
+
+    const rotaAtiva = opcoesRotas.find(r => r.id === rotaAtivaId);
+
     return (
         <View style={styles.container}>
+            {/* Barra de Busca Superior */}
             <View style={styles.headerFlutuante}>
                 <BarraPesquisa
                     textoBusca={textoBusca}
                     setTextoBusca={setTextoBusca}
                     onBuscar={buscarRota}
+                    onLimpar={limparRota}
                 />
             </View>
 
+            {/* Botão de Alternar Legenda */}
+            <TouchableOpacity
+                style={styles.botaoLegenda}
+                onPress={() => setLegendaVisivel(!legendaVisivel)}
+            >
+                <Text style={styles.textoBotaoLegenda}>
+                    {legendaVisivel ? '✕ Fechar Legenda' : 'Legenda do Mapa'}
+                </Text>
+            </TouchableOpacity>
+
+            {/* Painel Flutuante da Legenda de Cores */}
+            {legendaVisivel && (
+                <View style={styles.cardLegenda}>
+                    <View style={styles.cabecalhoLegenda}>
+                        <Text style={styles.tituloLegenda}>Significado das Cores</Text>
+                        <TouchableOpacity
+                            style={styles.botaoFecharLegendaCard}
+                            onPress={() => setLegendaVisivel(false)}
+                        >
+                            <Text style={styles.textoFecharLegendaCard}>✕</Text>
+                        </TouchableOpacity>
+                    </View>
+
+                    <View style={styles.itemLegenda}>
+                        <Text style={styles.iconeLegenda}>📍</Text>
+                        <Text style={styles.textoLegenda}>Pino Azul: Sua localização atual</Text>
+                    </View>
+
+                    <View style={styles.itemLegenda}>
+                        <View style={[styles.circuloLegenda, { backgroundColor: '#E53935' }]} />
+                        <Text style={styles.textoLegenda}>Nível 4-5: Risco Alto / Crítico</Text>
+                    </View>
+
+                    <View style={styles.itemLegenda}>
+                        <View style={[styles.circuloLegenda, { backgroundColor: '#FB8C00' }]} />
+                        <Text style={styles.textoLegenda}>Nível 3: Risco Médio (Noturno)</Text>
+                    </View>
+
+                    <View style={styles.itemLegenda}>
+                        <View style={[styles.circuloLegenda, { backgroundColor: '#FDD835' }]} />
+                        <Text style={styles.textoLegenda}>Nível 2: Risco Moderado</Text>
+                    </View>
+
+                    <View style={styles.itemLegenda}>
+                        <View style={[styles.circuloLegenda, { backgroundColor: '#43A047' }]} />
+                        <Text style={styles.textoLegenda}>Nível 1: Risco Baixo</Text>
+                    </View>
+
+                    <View style={styles.itemLegenda}>
+                        <Text style={styles.iconeLegenda}>⚠️</Text>
+                        <Text style={styles.textoLegenda}>Alerta: Relato de Usuária</Text>
+                    </View>
+
+                    <View style={styles.itemLegenda}>
+                        <View style={[styles.circuloLegenda, { backgroundColor: '#2E7D32' }]} />
+                        <Text style={styles.textoLegenda}>Linha Verde: Rota Segura (Ayla)</Text>
+                    </View>
+
+                    <View style={styles.itemLegenda}>
+                        <View style={[styles.circuloLegenda, { backgroundColor: '#8E24AA' }]} />
+                        <Text style={styles.textoLegenda}>Linha Roxa: Rota Mais Rápida</Text>
+                    </View>
+                </View>
+            )}
+
             <Mapbox.MapView style={styles.map} onPress={lidarComCliqueNoMapa}>
                 <Mapbox.Camera
+                    ref={cameraRef}
                     zoomLevel={13}
                     centerCoordinate={userLocation || [-56.0950, -15.5975]}
                     animationMode="flyTo"
-                    animationDuration={2000}
+                    animationDuration={1500}
                 />
 
+                {/* PINO DE LOCALIZAÇÃO ATUAL (ESTILO TEARDROP / DROP PIN CLÁSSICO) */}
                 {userLocation && (
-                    <Mapbox.PointAnnotation id="minhaLocalizacao" coordinate={userLocation}>
-                        <View style={styles.marcadorUsuario}>
-                            <View style={styles.marcadorUsuarioCentro} />
+                    <Mapbox.PointAnnotation
+                        id="minhaLocalizacaoPino"
+                        coordinate={userLocation}
+                        anchor={{ x: 0.5, y: 1 }}
+                    >
+                        <View style={styles.pinoMapaWrapper}>
+                            <View style={styles.pinoEtiqueta}>
+                                <Text style={styles.pinoEtiquetaTexto}>Você</Text>
+                            </View>
+                            <View style={[styles.pinoCabeca, styles.pinoAzul]}>
+                                <View style={styles.pinoCirculoInterno}>
+                                    <View style={styles.pinoPontoCentroAzul} />
+                                </View>
+                            </View>
+                            <View style={[styles.pinoPonta, styles.pinoPontaAzul]} />
+                            <View style={styles.pinoSombra} />
+                        </View>
+
+                        <Mapbox.Callout title="Sua Localização">
+                            <View style={styles.balaoInfo}>
+                                <Text style={styles.tituloBalao}>📍 Você está aqui</Text>
+                            </View>
+                        </Mapbox.Callout>
+                    </Mapbox.PointAnnotation>
+                )}
+
+                {/* Marcador Temporário do Ponto Selecionado pelo Toque */}
+                {coordSelecionada && (
+                    <Mapbox.PointAnnotation id="pontoSelecionadoTemp" coordinate={coordSelecionada}>
+                        <View style={styles.marcadorTemp}>
+                            <Text style={styles.textoMarcadorTemp}>📍</Text>
                         </View>
                     </Mapbox.PointAnnotation>
                 )}
 
-                {zonasRisco.map((zona: any) => (
+                {/* Zonas de Risco Cadastradas no PostGIS */}
+                {zonasRisco.map((zona) => {
+                    const cor = obterCorPorNivelAlerta(zona.nivelAlerta);
+                    return (
+                        <Mapbox.PointAnnotation
+                            key={`zona-${zona.id}`}
+                            id={`zona-${zona.id}`}
+                            coordinate={[zona.longitude, zona.latitude]}
+                        >
+                            <View style={[styles.marcadorZona, { backgroundColor: cor }]}>
+                                <Text style={styles.textoMarcador}>!</Text>
+                            </View>
+
+                            <Mapbox.Callout title={zona.nomeZona}>
+                                <View style={styles.balaoInfo}>
+                                    <Text style={styles.tituloBalao}>{zona.nomeZona}</Text>
+                                    <Text style={styles.textoBalao}>Nível de Risco: {zona.nivelAlerta}/5</Text>
+                                    <Text style={styles.textoBalaoSub}>
+                                        Raio de Abrangência: {zona.raioAbrangencia}m
+                                    </Text>
+                                </View>
+                            </Mapbox.Callout>
+                        </Mapbox.PointAnnotation>
+                    );
+                })}
+
+                {/* Relatos Comunitários Reportados */}
+                {relatos.map((relato) => (
                     <Mapbox.PointAnnotation
-                        key={zona.id}
-                        id={`zona-${zona.id}`}
-                        coordinate={[zona.longitude, zona.latitude]}
+                        key={`relato-${relato.id}`}
+                        id={`relato-${relato.id}`}
+                        coordinate={[relato.longitude, relato.latitude]}
                     >
-                        <View style={styles.marcadorZona}>
-                            <Text style={styles.textoMarcador}>!</Text>
+                        <View style={styles.marcadorRelato}>
+                            <Text style={styles.textoMarcadorRelato}>⚠️</Text>
                         </View>
 
-                        <Mapbox.Callout title={zona.nomeZona}>
+                        <Mapbox.Callout title={relato.tipoOcorrenciaNome || 'Relato'}>
                             <View style={styles.balaoInfo}>
-                                <Text style={styles.tituloBalao}>{zona.nomeZona}</Text>
-                                <Text style={styles.textoBalao}>Risco: Nível {zona.nivelAlerta}</Text>
+                                <Text style={styles.tituloBalao}>
+                                    {relato.tipoOcorrenciaNome || 'Ocorrência Reportada'}
+                                </Text>
+                                {relato.descricao ? (
+                                    <Text style={styles.textoBalaoDescricao}>"{relato.descricao}"</Text>
+                                ) : null}
+                                <Text style={styles.textoBalaoSub}>
+                                    Status: {relato.status || 'Ativo'}
+                                </Text>
                             </View>
                         </Mapbox.Callout>
                     </Mapbox.PointAnnotation>
                 ))}
 
+                {/* Pino do Destino Pesquisado (ESTILO TEARDROP / DROP PIN CLÁSSICO) */}
                 {destinoCoords && (
-                    <Mapbox.PointAnnotation id="pinoDestino" coordinate={destinoCoords}>
-                        <View style={styles.marcadorDestino} />
+                    <Mapbox.PointAnnotation
+                        id="pinoDestino"
+                        coordinate={destinoCoords}
+                        anchor={{ x: 0.5, y: 1 }}
+                    >
+                        <View style={styles.pinoMapaWrapper}>
+                            <View style={[styles.pinoEtiqueta, styles.pinoEtiquetaDestino]}>
+                                <Text style={styles.pinoEtiquetaTexto} numberOfLines={1}>
+                                    Destino
+                                </Text>
+                            </View>
+                            <View style={[styles.pinoCabeca, styles.pinoVermelho]}>
+                                <View style={styles.pinoCirculoInterno}>
+                                    <View style={styles.pinoPontoCentroVermelho} />
+                                </View>
+                            </View>
+                            <View style={[styles.pinoPonta, styles.pinoPontaVermelha]} />
+                            <View style={styles.pinoSombra} />
+                        </View>
                     </Mapbox.PointAnnotation>
                 )}
 
-                {rotaGeoJSON && (
-                    <Mapbox.ShapeSource id="linhaRota" shape={rotaGeoJSON}>
-                        <Mapbox.LineLayer
-                            id="estiloRota"
-                            style={{
-                                lineColor: '#007AFF',
-                                lineWidth: 6,
-                                lineCap: 'round',
-                                lineJoin: 'round',
-                            }}
-                        />
-                    </Mapbox.ShapeSource>
-                )}
+                {/* RENDERIZAÇÃO DAS ROTAS CANDIDATAS (PILAR 2) */}
+                {opcoesRotas.map((opcao) => {
+                    const isAtiva = opcao.id === rotaAtivaId;
+                    const corRota = opcao.recomendadaAyla ? '#2E7D32' : '#8E24AA'; // Verde para Segura, Roxo para Rápida
+
+                    return (
+                        <Mapbox.ShapeSource
+                            key={`shape-${opcao.id}`}
+                            id={`shape-${opcao.id}`}
+                            shape={opcao.geometry}
+                        >
+                            <Mapbox.LineLayer
+                                id={`line-${opcao.id}`}
+                                style={{
+                                    lineColor: corRota,
+                                    lineWidth: isAtiva ? 7 : 4,
+                                    lineOpacity: isAtiva ? 1.0 : 0.45,
+                                    lineCap: 'round',
+                                    lineJoin: 'round',
+                                }}
+                            />
+                        </Mapbox.ShapeSource>
+                    );
+                })}
             </Mapbox.MapView>
+
+            {/* SELETOR E COMPARADOR DE ROTAS FLUTUANTE (PILAR 2) */}
+            {opcoesRotas.length > 0 && (
+                <View style={styles.containerComparacaoRotas}>
+                    <View style={styles.cabecalhoComparacao}>
+                        <View style={{ flex: 1 }}>
+                            <Text style={styles.tituloComparacao}>Comparativo de Trajetos</Text>
+                            <Text style={styles.subtituloComparacao} numberOfLines={1}>
+                                {destinoNome}
+                            </Text>
+                        </View>
+                        <TouchableOpacity style={styles.botaoFecharRotas} onPress={limparRota}>
+                            <Text style={styles.textoFecharRotas}>✕</Text>
+                        </TouchableOpacity>
+                    </View>
+
+                    {/* Cards de Escolha de Trajeto */}
+                    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.scrollRotas}>
+                        {opcoesRotas.map((opcao) => {
+                            const isAtiva = opcao.id === rotaAtivaId;
+                            const isSegura = opcao.recomendadaAyla;
+
+                            return (
+                                <TouchableOpacity
+                                    key={opcao.id}
+                                    style={[
+                                        styles.cardOpcaoRota,
+                                        isAtiva && (isSegura ? styles.cardRotaSeguraAtiva : styles.cardRotaRapidaAtiva)
+                                    ]}
+                                    onPress={() => setRotaAtivaId(opcao.id)}
+                                >
+                                    <View style={styles.topoCardRota}>
+                                        <Text style={styles.iconeTipoRota}>
+                                            {isSegura ? 'Mais Segura' : 'Mais Rápida'}
+                                        </Text>
+                                        {isSegura && (
+                                            <View style={styles.badgeAyla}>
+                                                <Text style={styles.textoBadgeAyla}>Rede Ayla</Text>
+                                            </View>
+                                        )}
+                                    </View>
+
+                                    <Text style={styles.tempoRota}>
+                                        {opcao.tempoMin} <Text style={styles.distanciaRota}>({opcao.distanciaKm})</Text>
+                                    </Text>
+
+                                    <View style={styles.rodapeCardRota}>
+                                        <Text style={[
+                                            styles.statusRiscoRota,
+                                            opcao.quantidadeZonasCruzadas === 0 ? styles.riscoZero : styles.riscoAlerta
+                                        ]}>
+                                            {opcao.quantidadeZonasCruzadas === 0
+                                                ? '✅ 0 áreas de risco'
+                                                : `⚠️ Cruza ${opcao.quantidadeZonasCruzadas} área(s)`}
+                                        </Text>
+                                    </View>
+                                </TouchableOpacity>
+                            );
+                        })}
+                    </ScrollView>
+
+                    {/* Justificativa da Rota Selecionada */}
+                    {rotaAtiva && (
+                        <View style={styles.caixaJustificativa}>
+                            <Text style={styles.textoJustificativa}>
+                                {rotaAtiva.justificativa}
+                            </Text>
+                            {rotaAtiva.zonasNomes.length > 0 && (
+                                <Text style={styles.textoZonasCruzadas}>
+                                    Atenção nas áreas: {rotaAtiva.zonasNomes.join(', ')}
+                                </Text>
+                            )}
+                        </View>
+                    )}
+                </View>
+            )}
+
+            {/* Spinner durante o cálculo */}
+            {buscandoRotas && (
+                <View style={styles.loadingOverlay}>
+                    <ActivityIndicator size="large" color="#E91E63" />
+                    <Text style={styles.textoLoading}>Analisando rotas seguras...</Text>
+                </View>
+            )}
 
             {/* MODAL NATIVO DE REGISTRO DE OCORRÊNCIA */}
             <Modal
@@ -207,43 +765,72 @@ export default function MapboxView() {
             >
                 <View style={styles.modalFundo}>
                     <View style={styles.modalCartao}>
-                        <Text style={styles.modalTitulo}>Registrar Ocorrência</Text>
+                        <Text style={styles.modalTitulo}>Registrar Situação de Risco</Text>
 
-                        <Text style={styles.modalSubtitulo}>Selecione o tipo:</Text>
+                        {coordSelecionada && (
+                            <View style={styles.caixaCoordenadas}>
+                                <Text style={styles.textoCoordenadas}>
+                                    📍 Local: {coordSelecionada[1].toFixed(5)}, {coordSelecionada[0].toFixed(5)}
+                                </Text>
+                            </View>
+                        )}
+
+                        <Text style={styles.modalSubtitulo}>Selecione o tipo de ocorrência:</Text>
                         <View style={styles.listaTipos}>
-                            {tiposDisponiveis.map((tipo) => (
-                                <TouchableOpacity
-                                    key={tipo}
-                                    style={[
-                                        styles.botaoTipo,
-                                        tipoOcorrencia === tipo && styles.botaoTipoSelecionado
-                                    ]}
-                                    onPress={() => setTipoOcorrencia(tipo)}
-                                >
-                                    <Text style={[
-                                        styles.textoBotaoTipo,
-                                        tipoOcorrencia === tipo && styles.textoBotaoTipoSelecionado
-                                    ]}>{tipo}</Text>
-                                </TouchableOpacity>
-                            ))}
+                            {tiposOcorrencia.map((tipo) => {
+                                const selecionado = tipoSelecionado?.id === tipo.id;
+                                return (
+                                    <TouchableOpacity
+                                        key={tipo.id}
+                                        style={[
+                                            styles.botaoTipo,
+                                            selecionado && styles.botaoTipoSelecionado,
+                                        ]}
+                                        onPress={() => setTipoSelecionado(tipo)}
+                                    >
+                                        <Text
+                                            style={[
+                                                styles.textoBotaoTipo,
+                                                selecionado && styles.textoBotaoTipoSelecionado,
+                                            ]}
+                                        >
+                                            {tipo.nome}
+                                        </Text>
+                                    </TouchableOpacity>
+                                );
+                            })}
                         </View>
 
-                        <Text style={styles.modalSubtitulo}>Detalhes (opcional):</Text>
+                        <Text style={styles.modalSubtitulo}>Contexto / Descrição (opcional):</Text>
                         <TextInput
                             style={styles.inputDescricao}
-                            placeholder="Descreva o que aconteceu..."
+                            placeholder="Descreva o que aconteceu ou detalhes do local..."
+                            placeholderTextColor="#999"
                             value={descricao}
                             onChangeText={setDescricao}
                             multiline
+                            maxLength={500}
                         />
 
                         <View style={styles.modalBotoes}>
-                            <TouchableOpacity style={styles.botaoCancelar} onPress={fecharModal}>
+                            <TouchableOpacity
+                                style={styles.botaoCancelar}
+                                onPress={fecharModal}
+                                disabled={enviando}
+                            >
                                 <Text style={styles.textoBotaoCancelar}>Cancelar</Text>
                             </TouchableOpacity>
 
-                            <TouchableOpacity style={styles.botaoSalvar} onPress={registrarOcorrencia}>
-                                <Text style={styles.textoBotaoSalvar}>Registrar</Text>
+                            <TouchableOpacity
+                                style={[styles.botaoSalvar, enviando && styles.botaoDesabilitado]}
+                                onPress={registrarOcorrencia}
+                                disabled={enviando}
+                            >
+                                {enviando ? (
+                                    <ActivityIndicator size="small" color="#fff" />
+                                ) : (
+                                    <Text style={styles.textoBotaoSalvar}>Registrar</Text>
+                                )}
                             </TouchableOpacity>
                         </View>
                     </View>
@@ -252,160 +839,3 @@ export default function MapboxView() {
         </View>
     );
 }
-
-const styles = StyleSheet.create({
-    container: { flex: 1 },
-    map: { flex: 1 },
-    headerFlutuante: {
-        position: 'absolute',
-        top: 50,
-        left: 10,
-        right: 10,
-        zIndex: 10,
-    },
-    marcadorZona: {
-        backgroundColor: '#FF3B30',
-        width: 30,
-        height: 30,
-        borderRadius: 15,
-        justifyContent: 'center',
-        alignItems: 'center',
-        borderWidth: 2,
-        borderColor: 'white',
-        elevation: 5,
-    },
-    textoMarcador: {
-        color: 'white',
-        fontWeight: 'bold',
-        fontSize: 16,
-    },
-    balaoInfo: {
-        backgroundColor: 'white',
-        padding: 10,
-        borderRadius: 8,
-        minWidth: 150,
-        elevation: 5,
-    },
-    tituloBalao: {
-        fontWeight: 'bold',
-        fontSize: 14,
-        marginBottom: 4,
-    },
-    textoBalao: {
-        fontSize: 13,
-        color: '#666',
-    },
-    marcadorDestino: {
-        backgroundColor: '#eb2f93ff',
-        width: 20,
-        height: 20,
-        borderRadius: 10,
-        borderWidth: 3,
-        borderColor: 'white',
-        elevation: 5,
-    },
-    marcadorUsuario: {
-        width: 24,
-        height: 24,
-        borderRadius: 12,
-        backgroundColor: 'rgba(52, 199, 89, 0.3)',
-        justifyContent: 'center',
-        alignItems: 'center',
-    },
-    marcadorUsuarioCentro: {
-        width: 12,
-        height: 12,
-        borderRadius: 6,
-        backgroundColor: '#34C759',
-        borderWidth: 2,
-        borderColor: 'white',
-    },
-
-    // ESTILOS DO MODAL
-    modalFundo: {
-        flex: 1,
-        backgroundColor: 'rgba(0,0,0,0.5)',
-        justifyContent: 'flex-end',
-    },
-    modalCartao: {
-        backgroundColor: 'white',
-        borderTopLeftRadius: 20,
-        borderTopRightRadius: 20,
-        padding: 20,
-        elevation: 10,
-    },
-    modalTitulo: {
-        fontSize: 20,
-        fontWeight: 'bold',
-        marginBottom: 15,
-        textAlign: 'center',
-    },
-    modalSubtitulo: {
-        fontSize: 14,
-        fontWeight: '600',
-        marginBottom: 10,
-        color: '#333',
-    },
-    listaTipos: {
-        flexDirection: 'row',
-        flexWrap: 'wrap',
-        gap: 10,
-        marginBottom: 15,
-    },
-    botaoTipo: {
-        paddingVertical: 8,
-        paddingHorizontal: 15,
-        borderRadius: 20,
-        backgroundColor: '#f0f0f0',
-        borderWidth: 1,
-        borderColor: '#ddd',
-    },
-    botaoTipoSelecionado: {
-        backgroundColor: '#e91e63',
-        borderColor: '#e91e63',
-    },
-    textoBotaoTipo: {
-        color: '#555',
-        fontSize: 14,
-    },
-    textoBotaoTipoSelecionado: {
-        color: 'white',
-        fontWeight: 'bold',
-    },
-    inputDescricao: {
-        backgroundColor: '#f5f5f5',
-        borderRadius: 10,
-        padding: 15,
-        minHeight: 80,
-        textAlignVertical: 'top',
-        marginBottom: 20,
-    },
-    modalBotoes: {
-        flexDirection: 'row',
-        justifyContent: 'space-between',
-    },
-    botaoCancelar: {
-        flex: 1,
-        padding: 15,
-        borderRadius: 10,
-        backgroundColor: '#eee',
-        marginRight: 10,
-        alignItems: 'center',
-    },
-    textoBotaoCancelar: {
-        fontWeight: 'bold',
-        color: '#666',
-    },
-    botaoSalvar: {
-        flex: 1,
-        padding: 15,
-        borderRadius: 10,
-        backgroundColor: '#e91e63',
-        marginLeft: 10,
-        alignItems: 'center',
-    },
-    textoBotaoSalvar: {
-        fontWeight: 'bold',
-        color: 'white',
-    }
-});

@@ -1,22 +1,50 @@
+import React from 'react';
 import { StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 
 interface BarraPesquisaProps {
   textoBusca: string;
   setTextoBusca: (texto: string) => void;
   onBuscar: () => void;
+  onLimpar?: () => void;
 }
 
-export default function BarraPesquisa({ textoBusca, setTextoBusca, onBuscar }: BarraPesquisaProps) {
+export default function BarraPesquisa({
+  textoBusca,
+  setTextoBusca,
+  onBuscar,
+  onLimpar,
+}: BarraPesquisaProps) {
+  const handleLimpar = () => {
+    setTextoBusca('');
+    if (onLimpar) {
+      onLimpar();
+    }
+  };
+
   return (
     <View style={styles.searchContainer}>
-      <TextInput
-        style={styles.searchInput}
-        placeholder="Pesquise o local de destino"
-        value={textoBusca}
-        onChangeText={setTextoBusca}
-        onSubmitEditing={onBuscar}
-      />
-      <TouchableOpacity style={styles.searchButton} onPress={onBuscar}>
+      <View style={styles.inputWrapper}>
+        <TextInput
+          style={styles.searchInput}
+          placeholder="Pesquise um local de destino"
+          value={textoBusca}
+          onChangeText={setTextoBusca}
+          onSubmitEditing={onBuscar}
+          returnKeyType="search"
+          placeholderTextColor="#888888"
+          autoCorrect={false}
+        />
+        {textoBusca.length > 0 && (
+          <TouchableOpacity
+            style={styles.clearButton}
+            onPress={handleLimpar}
+            hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+          >
+            <Text style={styles.clearButtonText}>✕</Text>
+          </TouchableOpacity>
+        )}
+      </View>
+      <TouchableOpacity style={styles.searchButton} onPress={onBuscar} activeOpacity={0.8}>
         <Text style={styles.searchButtonText}>Buscar</Text>
       </TouchableOpacity>
     </View>
@@ -25,35 +53,57 @@ export default function BarraPesquisa({ textoBusca, setTextoBusca, onBuscar }: B
 
 const styles = StyleSheet.create({
   searchContainer: {
+    borderRadius: 14,
     flexDirection: 'row',
-    padding: 10,
-    backgroundColor: '#fff',
-    borderBottomWidth: 1,
-    borderBottomColor: '#ddd',
-    elevation: 3,
+    padding: 8,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    elevation: 4,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.1,
-    shadowRadius: 2,
+    shadowOpacity: 0.12,
+    shadowRadius: 4,
+    alignItems: 'center',
+  },
+  inputWrapper: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#F8FAFC',
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: '#EDF2F7',
+    paddingHorizontal: 12,
   },
   searchInput: {
     flex: 1,
-    height: 45,
-    backgroundColor: '#f5f5f5',
-    borderRadius: 8,
-    paddingHorizontal: 15,
-    fontSize: 16,
+    height: 44,
+    fontSize: 15,
+    color: '#1A202C',
+  },
+  clearButton: {
+    padding: 6,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  clearButtonText: {
+    color: '#A0AEC0',
+    fontSize: 14,
+    fontWeight: 'bold',
   },
   searchButton: {
-    marginLeft: 10,
-    backgroundColor: '#e91e63',
+    marginLeft: 8,
+    backgroundColor: '#E91E63',
     justifyContent: 'center',
-    paddingHorizontal: 20,
-    borderRadius: 8,
+    alignItems: 'center',
+    paddingHorizontal: 16,
+    height: 44,
+    borderRadius: 10,
   },
   searchButtonText: {
-    color: '#fff',
-    fontWeight: 'bold',
-    fontSize: 16,
-  }
+    color: '#FFFFFF',
+    fontWeight: '700',
+    fontSize: 15,
+  },
 });

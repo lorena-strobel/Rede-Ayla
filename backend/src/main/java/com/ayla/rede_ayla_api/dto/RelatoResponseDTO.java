@@ -11,6 +11,8 @@ public class RelatoResponseDTO {
     private long nivelGravidade;
     private String status;
     private LocalDateTime dataCriacao;
+    private String descricao;
+    private LocalDateTime dataOcorrencia;
 
     public RelatoResponseDTO() {}
 
@@ -37,4 +39,10 @@ public class RelatoResponseDTO {
 
     public LocalDateTime getDataCriacao() { return dataCriacao; }
     public void setDataCriacao(LocalDateTime dataCriacao) { this.dataCriacao = dataCriacao; }
+
+    public String getDescricao() { return descricao; }
+    public void setDescricao(String descricao) { this.descricao = descricao; }
+
+    public LocalDateTime getDataOcorrencia() { return dataOcorrencia; }
+    public void setDataOcorrencia(LocalDateTime dataOcorrencia) { this.dataOcorrencia = dataOcorrencia; }
 }
