@@ -19,6 +19,9 @@ export default function AppTabs() {
       <TabSlot style={{ height: '100%' }} />
       <TabList asChild>
         <CustomTabList>
+          <TabTrigger name="telainicial" href="/telainicial" asChild>
+            <TabButton>Início</TabButton>
+          </TabTrigger>
           <TabTrigger name="home" href="/" asChild>
             <TabButton>Mapa Seguro</TabButton>
           </TabTrigger>
