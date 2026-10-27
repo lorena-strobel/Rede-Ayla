@@ -96,36 +96,45 @@ export default function MapboxView() {
     const [descricao, setDescricao] = useState('');
     const [enviando, setEnviando] = useState(false);
 
+    // Novo fluxo de relato e localização com nome de rua real
+    const [modoRelatoAtivo, setModoRelatoAtivo] = useState(false);
+    const [enderecoSelecionado, setEnderecoSelecionado] = useState<string>('');
+    const [buscandoEndereco, setBuscandoEndereco] = useState(false);
+
     const carregarZonasRisco = async () => {
         try {
+            console.log("[MapboxView] Chamando API:", api.defaults.baseURL + '/zonas-risco');
             const res = await api.get('/zonas-risco');
+            console.log("[MapboxView] Zonas de risco recebidas do banco:", res.data?.length, res.data);
             if (Array.isArray(res.data)) {
                 setZonasRisco(res.data);
             }
-        } catch (error) {
-            console.warn("Aviso ao buscar zonas de risco:", error);
+        } catch (error: any) {
+            console.error("[MapboxView] ERRO ao buscar zonas de risco:", error?.message || error);
         }
     };
 
     const carregarTiposOcorrencia = async () => {
         try {
             const res = await api.get('/tipos-ocorrencia');
+            console.log("[MapboxView] Tipos de ocorrência recebidos:", res.data?.length);
             if (Array.isArray(res.data) && res.data.length > 0) {
                 setTiposOcorrencia(res.data);
             }
-        } catch (error) {
-            console.warn("Usando tipos de ocorrência locais:", error);
+        } catch (error: any) {
+            console.warn("Usando tipos de ocorrência locais:", error?.message || error);
         }
     };
 
     const carregarRelatos = async () => {
         try {
             const res = await api.get('/relatos');
+            console.log("[MapboxView] Relatos recebidos do banco:", res.data?.length, res.data);
             if (Array.isArray(res.data)) {
                 setRelatos(res.data);
             }
-        } catch (error) {
-            console.warn("Aviso ao buscar relatos existentes:", error);
+        } catch (error: any) {
+            console.warn("Aviso ao buscar relatos existentes:", error?.message || error);
         }
     };
 
@@ -270,6 +279,32 @@ export default function MapboxView() {
         return null;
     };
 
+    // Busca um local especificamente para o relato (apenas move o mapa e posiciona o pino)
+    const buscarLocalParaRelato = async () => {
+        if (!textoBusca.trim()) return;
+
+        const centroAtual = userLocation || [-56.0950, -15.5975];
+        const resultado = await resolverCoordenadasDestino(textoBusca, centroAtual as [number, number]);
+
+        if (resultado) {
+            // 1. Move o mapa para o local com zoom bem aproximado (zoom 16)
+            cameraRef.current?.setCamera({
+                centerCoordinate: resultado.coords,
+                zoomLevel: 16,
+                animationDuration: 1200,
+                animationMode: 'flyTo',
+            });
+
+            // 2. Coloca o pino nesse ponto
+            setCoordSelecionada(resultado.coords);
+
+            // 3. Obtém o nome da rua em tempo real
+            await obterEnderecoPorCoordenadas(resultado.coords);
+        } else {
+            Alert.alert("Local não encontrado", `Não encontramos "${textoBusca}". Tente o nome de uma avenida, praça ou bairro.`);
+        }
+    };
+
     const buscarRota = async () => {
         if (!textoBusca.trim()) return;
         if (!userLocation) {
@@ -388,11 +423,71 @@ export default function MapboxView() {
         }
     };
 
-    // Ao clicar no mapa, salva coordenada e abre o modal
-    const lidarComCliqueNoMapa = (evento: any) => {
+    // Geocodificação reversa para obter o nome amigável da rua e bairro
+    const obterEnderecoPorCoordenadas = async (coords: [number, number]) => {
+        const [lng, lat] = coords;
+        setBuscandoEndereco(true);
+        setEnderecoSelecionado('Identificando endereço da rua...');
+        try {
+            // 1. Tenta Mapbox Geocoding API (rápido e de alta precisão)
+            if (MAPBOX_TOKEN) {
+                const urlMapbox = `https://api.mapbox.com/geocoding/v5/mapbox.places/${lng},${lat}.json?access_token=${MAPBOX_TOKEN}&language=pt&types=address,poi,neighborhood,locality`;
+                const resMapbox = await fetch(urlMapbox);
+                const dataMapbox = await resMapbox.json();
+                if (dataMapbox.features && dataMapbox.features.length > 0) {
+                    const placeName = dataMapbox.features[0].place_name;
+                    const partes = placeName.split(',');
+                    const enderecoLimpo = partes.slice(0, Math.min(3, partes.length)).join(',').trim();
+                    setEnderecoSelecionado(enderecoLimpo);
+                    setBuscandoEndereco(false);
+                    return enderecoLimpo;
+                }
+            }
+
+            // 2. Fallback: OpenStreetMap Nominatim
+            const urlOsm = `https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lng}&zoom=18&addressdetails=1`;
+            const resOsm = await fetch(urlOsm, {
+                headers: { 'User-Agent': 'RedeAylaApp/1.0 (contato@redeayla.com.br)' }
+            });
+            const dataOsm = await resOsm.json();
+            if (dataOsm && dataOsm.display_name) {
+                const partes = dataOsm.display_name.split(',');
+                const enderecoLimpo = partes.slice(0, Math.min(3, partes.length)).join(',').trim();
+                setEnderecoSelecionado(enderecoLimpo);
+                setBuscandoEndereco(false);
+                return enderecoLimpo;
+            }
+        } catch (e) {
+            console.warn("Aviso no reverse geocoding:", e);
+        }
+
+        const fallback = `Local selecionado (${lat.toFixed(4)}, ${lng.toFixed(4)})`;
+        setEnderecoSelecionado(fallback);
+        setBuscandoEndereco(false);
+        return fallback;
+    };
+
+    // Ao clicar no mapa, posiciona o pino na rua exata e busca o nome da rua em tempo real
+    const lidarComCliqueNoMapa = async (evento: any) => {
         const coordenadas = evento.geometry.coordinates;
         setCoordSelecionada(coordenadas);
+        setModoRelatoAtivo(true);
+        await obterEnderecoPorCoordenadas(coordenadas as [number, number]);
+    };
+
+    const abrirModalFormulario = () => {
+        if (!coordSelecionada) {
+            Alert.alert("Atenção", "Toque na rua ou local exato no mapa onde ocorreu o incidente.");
+            return;
+        }
         setModalVisivel(true);
+    };
+
+    const cancelarModoRelato = () => {
+        setModoRelatoAtivo(false);
+        setCoordSelecionada(null);
+        setEnderecoSelecionado('');
+        setModalVisivel(false);
     };
 
     // Envia os dados para a API Spring Boot
@@ -403,14 +498,15 @@ export default function MapboxView() {
         }
 
         if (!coordSelecionada) {
-            Alert.alert("Atenção", "Coordenadas não identificadas. Clique novamente no mapa.");
+            Alert.alert("Atenção", "Coordenadas não identificadas. Toque novamente no mapa.");
             return;
         }
 
+        const prefixoEndereco = enderecoSelecionado ? `[${enderecoSelecionado}] ` : '';
         const payload = {
             latitude: coordSelecionada[1],
             longitude: coordSelecionada[0],
-            descricao: descricao.trim(),
+            descricao: (prefixoEndereco + descricao.trim()).trim(),
             tipoOcorrenciaId: tipoSelecionado.id,
             usuarioId: 1, // Usuário padrão para desenvolvimento
         };
@@ -418,7 +514,10 @@ export default function MapboxView() {
         setEnviando(true);
         try {
             await api.post('/relatos', payload);
-            Alert.alert("Sucesso", `Relato de '${tipoSelecionado.nome}' registrado com sucesso!`);
+            Alert.alert(
+                "Relato Registrado",
+                `Agradecemos pela colaboração! O relato foi registrado em "${enderecoSelecionado || 'local selecionado'}".`
+            );
             fecharModal();
             carregarRelatos();
             carregarZonasRisco(); // Atualiza também os níveis das zonas recalculadas
@@ -434,7 +533,9 @@ export default function MapboxView() {
         setModalVisivel(false);
         setTipoSelecionado(null);
         setDescricao('');
+        setModoRelatoAtivo(false);
         setCoordSelecionada(null);
+        setEnderecoSelecionado('');
     };
 
     const obterCorPorNivelAlerta = (nivel: number) => {
@@ -453,10 +554,39 @@ export default function MapboxView() {
                 <BarraPesquisa
                     textoBusca={textoBusca}
                     setTextoBusca={setTextoBusca}
-                    onBuscar={buscarRota}
-                    onLimpar={limparRota}
+                    placeholder={
+                        modoRelatoAtivo
+                            ? "Buscar rua ou bairro do incidente..."
+                            : "Pesquise um local de destino"
+                    }
+                    onBuscar={modoRelatoAtivo ? buscarLocalParaRelato : buscarRota}
+                    onLimpar={modoRelatoAtivo ? () => setTextoBusca('') : limparRota}
                 />
+
             </View>
+
+            {/* Banner de instrução quando o modo de posicionamento está ativo */}
+            {modoRelatoAtivo && !coordSelecionada && (
+                <View style={styles.bannerModoRelato}>
+                    <Text style={styles.textoBannerModoRelato}>
+                        📍 Toque na rua ou calçada onde ocorreu o incidente
+                    </Text>
+                    <TouchableOpacity onPress={cancelarModoRelato} style={styles.botaoFecharBanner}>
+                        <Text style={styles.textoFecharBanner}>✕ Sair</Text>
+                    </TouchableOpacity>
+                </View>
+            )}
+
+            {/* Botão Flutuante Principal de Relatar Ocorrência */}
+            {!modoRelatoAtivo && opcoesRotas.length === 0 && (
+                <TouchableOpacity
+                    style={styles.botaoFlutuanteRelatar}
+                    activeOpacity={0.85}
+                    onPress={() => setModoRelatoAtivo(true)}
+                >
+                    <Text style={styles.textoBotaoRelatar}>Relatar Ocorrência</Text>
+                </TouchableOpacity>
+            )}
 
             {/* Botão de Alternar Legenda */}
             <TouchableOpacity
@@ -562,7 +692,11 @@ export default function MapboxView() {
 
                 {/* Marcador Temporário do Ponto Selecionado pelo Toque */}
                 {coordSelecionada && (
-                    <Mapbox.PointAnnotation id="pontoSelecionadoTemp" coordinate={coordSelecionada}>
+                    <Mapbox.PointAnnotation
+                        id="pontoSelecionadoTemp"
+                        coordinate={coordSelecionada}
+                        anchor={{ x: 0.5, y: 1 }}
+                    >
                         <View style={styles.marcadorTemp}>
                             <Text style={styles.textoMarcadorTemp}>📍</Text>
                         </View>
@@ -748,6 +882,43 @@ export default function MapboxView() {
                 </View>
             )}
 
+            {/* Barra Inferior com Nome da Rua em tempo real ao selecionar um ponto */}
+            {modoRelatoAtivo && coordSelecionada && !modalVisivel && (
+                <View style={styles.barraConfirmacaoLocal}>
+                    <View style={styles.infoLocalWrapper}>
+                        <Text style={styles.tituloConfirmacaoLocal}>Local da Ocorrência:</Text>
+                        {buscandoEndereco ? (
+                            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 4 }}>
+                                <ActivityIndicator size="small" color="#E7267B" />
+                                <Text style={styles.textoBuscandoEndereco}>Identificando rua e arredores...</Text>
+                            </View>
+                        ) : (
+                            <Text style={styles.textoEnderecoBarra} numberOfLines={2}>
+                                {enderecoSelecionado}
+                            </Text>
+                        )}
+                        <Text style={styles.dicaAjuste}>💡 Toque em outro ponto da rua para ajustar o local</Text>
+                    </View>
+
+                    <View style={styles.acoesBarraConfirmacao}>
+                        <TouchableOpacity
+                            style={styles.botaoCancelarSelecao}
+                            onPress={cancelarModoRelato}
+                        >
+                            <Text style={styles.textoBotaoCancelarSelecao}>✕</Text>
+                        </TouchableOpacity>
+
+                        <TouchableOpacity
+                            style={styles.botaoConfirmarLocal}
+                            onPress={abrirModalFormulario}
+                            disabled={buscandoEndereco}
+                        >
+                            <Text style={styles.textoBotaoConfirmarLocal}>Confirmar Local e Continuar ➔</Text>
+                        </TouchableOpacity>
+                    </View>
+                </View>
+            )}
+
             {/* Spinner durante o cálculo */}
             {buscandoRotas && (
                 <View style={styles.loadingOverlay}>
@@ -767,13 +938,22 @@ export default function MapboxView() {
                     <View style={styles.modalCartao}>
                         <Text style={styles.modalTitulo}>Registrar Situação de Risco</Text>
 
-                        {coordSelecionada && (
-                            <View style={styles.caixaCoordenadas}>
-                                <Text style={styles.textoCoordenadas}>
-                                    📍 Local: {coordSelecionada[1].toFixed(5)}, {coordSelecionada[0].toFixed(5)}
+                        {/* Nome do Local Confirmado em vez de latitude/longitude */}
+                        <View style={styles.caixaEnderecoConfirmado}>
+                            <Text style={styles.iconeEndereco}>📍</Text>
+                            <View style={{ flex: 1 }}>
+                                <Text style={styles.labelEnderecoConfirmado}>Local do Incidente:</Text>
+                                <Text style={styles.textoEnderecoConfirmado} numberOfLines={2}>
+                                    {enderecoSelecionado || "Local marcado no mapa"}
                                 </Text>
                             </View>
-                        )}
+                            <TouchableOpacity
+                                style={styles.botaoAlterarLocal}
+                                onPress={() => setModalVisivel(false)}
+                            >
+                                <Text style={styles.textoBotaoAlterarLocal}>Ajustar</Text>
+                            </TouchableOpacity>
+                        </View>
 
                         <Text style={styles.modalSubtitulo}>Selecione o tipo de ocorrência:</Text>
                         <View style={styles.listaTipos}>

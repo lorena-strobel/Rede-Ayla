@@ -6,6 +6,7 @@ interface BarraPesquisaProps {
   setTextoBusca: (texto: string) => void;
   onBuscar: () => void;
   onLimpar?: () => void;
+  placeholder?: string;
 }
 
 export default function BarraPesquisa({
@@ -13,6 +14,7 @@ export default function BarraPesquisa({
   setTextoBusca,
   onBuscar,
   onLimpar,
+  placeholder = "Pesquise um local de destino",
 }: BarraPesquisaProps) {
   const handleLimpar = () => {
     setTextoBusca('');
@@ -26,7 +28,7 @@ export default function BarraPesquisa({
       <View style={styles.inputWrapper}>
         <TextInput
           style={styles.searchInput}
-          placeholder="Pesquise um local de destino"
+          placeholder={placeholder}
           value={textoBusca}
           onChangeText={setTextoBusca}
           onSubmitEditing={onBuscar}
