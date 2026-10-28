@@ -12,6 +12,7 @@ import {
     View,
 } from 'react-native';
 import { api } from '../../services/api';
+import { router } from 'expo-router';
 import BarraPesquisa from "./BarraPesquisa";
 import { styles } from './MapboxView.styles';
 
@@ -549,20 +550,36 @@ export default function MapboxView() {
 
     return (
         <View style={styles.container}>
-            {/* Barra de Busca Superior */}
+            {/* Barra de Busca Superior com Botão de Voltar */}
             <View style={styles.headerFlutuante}>
-                <BarraPesquisa
-                    textoBusca={textoBusca}
-                    setTextoBusca={setTextoBusca}
-                    placeholder={
-                        modoRelatoAtivo
-                            ? "Buscar rua ou bairro do incidente..."
-                            : "Pesquise um local de destino"
-                    }
-                    onBuscar={modoRelatoAtivo ? buscarLocalParaRelato : buscarRota}
-                    onLimpar={modoRelatoAtivo ? () => setTextoBusca('') : limparRota}
-                />
-
+                <View style={styles.headerRow}>
+                    <TouchableOpacity
+                        style={styles.botaoVoltar}
+                        activeOpacity={0.8}
+                        onPress={() => {
+                            if (router.canGoBack()) {
+                                router.back();
+                            } else {
+                                router.replace('/');
+                            }
+                        }}
+                    >
+                        <Text style={styles.textoIconeVoltar}>←</Text>
+                    </TouchableOpacity>
+                    <View style={styles.buscaWrapper}>
+                        <BarraPesquisa
+                            textoBusca={textoBusca}
+                            setTextoBusca={setTextoBusca}
+                            placeholder={
+                                modoRelatoAtivo
+                                    ? "Buscar rua ou bairro do incidente..."
+                                    : "Pesquise um local de destino"
+                            }
+                            onBuscar={modoRelatoAtivo ? buscarLocalParaRelato : buscarRota}
+                            onLimpar={modoRelatoAtivo ? () => setTextoBusca('') : limparRota}
+                        />
+                    </View>
+                </View>
             </View>
 
             {/* Banner de instrução quando o modo de posicionamento está ativo */}

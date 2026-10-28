@@ -17,6 +17,35 @@ export const styles = StyleSheet.create({
         right: 12,
         zIndex: 10,
     },
+    headerRow: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 8,
+    },
+    botaoVoltar: {
+        width: 46,
+        height: 46,
+        borderRadius: 14,
+        backgroundColor: '#FFFFFF',
+        borderWidth: 1,
+        borderColor: '#E2E8F0',
+        alignItems: 'center',
+        justifyContent: 'center',
+        elevation: 4,
+        shadowColor: '#000',
+        shadowOffset: { width: 0, height: 2 },
+        shadowOpacity: 0.12,
+        shadowRadius: 4,
+    },
+    textoIconeVoltar: {
+        fontSize: 22,
+        fontWeight: 'bold',
+        color: '#E7267B',
+        marginTop: -2,
+    },
+    buscaWrapper: {
+        flex: 1,
+    },
 
     // ==========================================
     // 2. PAINEL DA LEGENDA DO MAPA
