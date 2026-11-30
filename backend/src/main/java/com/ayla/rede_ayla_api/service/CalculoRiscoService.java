@@ -22,7 +22,7 @@ public class CalculoRiscoService {
 
     /**
      * Recalcula o nível de alerta de todas as zonas de risco cadastradas
-     * com base nos relatos colaborativos locais e retorna as zonas atualizadas.
+     * com base nos relatos colaborativos e retorna as zonas atualizadas.
      */
     public List<ZonaRisco> recalcularTodasZonas() {
         List<ZonaRisco> zonas = zonaRiscoRepository.findAll();

@@ -48,6 +48,17 @@ interface RelatoItem {
     dataOcorrencia?: string;
 }
 
+interface PontoAcolhimentoItem {
+    id: number;
+    nomePonto: string;
+    endereco: string;
+    telefone: string;
+    capacidadePessoas: number;
+    vagas: number;
+    latitude: number;
+    longitude: number;
+}
+
 interface OpcaoRota {
     id: string;
     geometry: any;
@@ -75,6 +86,8 @@ export default function MapboxView() {
     const [zonasRisco, setZonasRisco] = useState<ZonaRiscoItem[]>([]);
     const [relatos, setRelatos] = useState<RelatoItem[]>([]);
     const [tiposOcorrencia, setTiposOcorrencia] = useState<TipoOcorrenciaItem[]>(TIPOS_FALLBACK);
+    const [pontosAcolhimento, setPontosAcolhimento] = useState<PontoAcolhimentoItem[]>([]);
+    const [pontoSelecionado, setPontoSelecionado] = useState<PontoAcolhimentoItem | null>(null);
 
     // Estados para a Rota e Pesquisa
     const [textoBusca, setTextoBusca] = useState('');
@@ -139,10 +152,23 @@ export default function MapboxView() {
         }
     };
 
+    const carregarPontosAcolhimento = async () => {
+        try {
+            const res = await api.get('/pontos-acolhimento');
+            console.log("[MapboxView] Pontos de acolhimento recebidos:", res.data?.length, res.data);
+            if (Array.isArray(res.data)) {
+                setPontosAcolhimento(res.data);
+            }
+        } catch (error: any) {
+            console.warn("Aviso ao buscar pontos de acolhimento:", error?.message || error);
+        }
+    };
+
     useEffect(() => {
         carregarZonasRisco();
         carregarTiposOcorrencia();
         carregarRelatos();
+        carregarPontosAcolhimento();
     }, []);
 
     useEffect(() => {
@@ -170,7 +196,6 @@ export default function MapboxView() {
      * Busca de alta precisão geográfica focada em Cuiabá e Várzea Grande - MT.
      * Utiliza OpenStreetMap (Nominatim) com Bounding Box metropolitano prioritário,
      * garantindo localização imediata de pontos de interesse comerciais e públicos
-     * (ex: Shopping Pantanal, Shopping Estação, Arena Pantanal, UFMT, hospitais e avenidas),
      * com fallback inteligente para o Mapbox Places Geocoding API.
      */
     const resolverCoordenadasDestino = async (
@@ -306,8 +331,7 @@ export default function MapboxView() {
         }
     };
 
-    const buscarRota = async () => {
-        if (!textoBusca.trim()) return;
+    const tracarRotaAteDestino = async (destino: [number, number], nomeDestino: string) => {
         if (!userLocation) {
             Alert.alert("Aguarde", "Ainda estamos buscando sua localização pelo GPS.");
             return;
@@ -315,23 +339,8 @@ export default function MapboxView() {
 
         setBuscandoRotas(true);
         try {
-            const userLng = userLocation[0];
-            const userLat = userLocation[1];
-
-            const resultadoDestino = await resolverCoordenadasDestino(textoBusca, [userLng, userLat]);
-
-            if (!resultadoDestino) {
-                Alert.alert(
-                    "Local não encontrado",
-                    `Não conseguimos encontrar "${textoBusca}". Tente digitar um ponto de referência, avenida ou bairro (ex: "Shopping Pantanal", "Arena Pantanal", "Shopping Estação", "Centro Cuiabá").`
-                );
-                setBuscandoRotas(false);
-                return;
-            }
-
-            const destino = resultadoDestino.coords;
             setDestinoCoords(destino);
-            setDestinoNome(resultadoDestino.nomeFormatado);
+            setDestinoNome(nomeDestino);
 
             // 1. Mapbox Directions solicitando rotas alternativas (Pilar 2)
             const directionsUrl = `https://api.mapbox.com/directions/v5/mapbox/driving/${userLocation[0]},${userLocation[1]};${destino[0]},${destino[1]}?geometries=geojson&alternatives=true&access_token=${MAPBOX_TOKEN}&overview=full`;
@@ -404,6 +413,37 @@ export default function MapboxView() {
             console.error("Erro na busca de rota:", error);
             Alert.alert("Erro", "Falha ao traçar e avaliar as rotas de navegação.");
         } finally {
+            setBuscandoRotas(false);
+        }
+    };
+
+    const buscarRota = async () => {
+        if (!textoBusca.trim()) return;
+        if (!userLocation) {
+            Alert.alert("Aguarde", "Ainda estamos buscando sua localização pelo GPS.");
+            return;
+        }
+
+        setBuscandoRotas(true);
+        try {
+            const userLng = userLocation[0];
+            const userLat = userLocation[1];
+
+            const resultadoDestino = await resolverCoordenadasDestino(textoBusca, [userLng, userLat]);
+
+            if (!resultadoDestino) {
+                Alert.alert(
+                    "Local não encontrado",
+                    `Não conseguimos encontrar "${textoBusca}". Tente digitar um ponto de referência, avenida ou bairro (ex: "Shopping Pantanal", "Arena Pantanal", "Shopping Estação", "Centro Cuiabá").`
+                );
+                setBuscandoRotas(false);
+                return;
+            }
+
+            await tracarRotaAteDestino(resultadoDestino.coords, resultadoDestino.nomeFormatado);
+        } catch (error) {
+            console.error("Erro na busca de rota:", error);
+            Alert.alert("Erro", "Falha ao traçar e avaliar as rotas de navegação.");
             setBuscandoRotas(false);
         }
     };
@@ -572,7 +612,7 @@ export default function MapboxView() {
                             setTextoBusca={setTextoBusca}
                             placeholder={
                                 modoRelatoAtivo
-                                    ? "Buscar rua ou bairro do incidente..."
+                                    ? "Buscar local do incidente"
                                     : "Pesquise um local de destino"
                             }
                             onBuscar={modoRelatoAtivo ? buscarLocalParaRelato : buscarRota}
@@ -656,6 +696,11 @@ export default function MapboxView() {
                     <View style={styles.itemLegenda}>
                         <Text style={styles.iconeLegenda}>⚠️</Text>
                         <Text style={styles.textoLegenda}>Alerta: Relato de Usuária</Text>
+                    </View>
+
+                    <View style={styles.itemLegenda}>
+                        <Text style={styles.iconeLegenda}>🏠</Text>
+                        <Text style={styles.textoLegenda}>Ponto de Acolhimento / Apoio</Text>
                     </View>
 
                     <View style={styles.itemLegenda}>
@@ -773,6 +818,30 @@ export default function MapboxView() {
                     </Mapbox.PointAnnotation>
                 ))}
 
+                {/* Pontos de Acolhimento e Abrigos Seguros (Sprint 3) */}
+                {pontosAcolhimento.map((ponto) => (
+                    <Mapbox.PointAnnotation
+                        key={`acolhimento-${ponto.id}`}
+                        id={`acolhimento-${ponto.id}`}
+                        coordinate={[ponto.longitude, ponto.latitude]}
+                        onSelected={() => setPontoSelecionado(ponto)}
+                    >
+                        <View style={styles.marcadorPontoAcolhimento}>
+                            <Text style={styles.textoMarcadorAcolhimento}>🏠</Text>
+                        </View>
+
+                        <Mapbox.Callout title={ponto.nomePonto}>
+                            <View style={styles.balaoInfo}>
+                                <Text style={styles.tituloBalao}>{ponto.nomePonto}</Text>
+                                <Text style={styles.textoBalao}>{ponto.endereco}</Text>
+                                <Text style={styles.textoBalaoSub}>
+                                    Vagas disponíveis: {ponto.vagas} / {ponto.capacidadePessoas}
+                                </Text>
+                            </View>
+                        </Mapbox.Callout>
+                    </Mapbox.PointAnnotation>
+                ))}
+
                 {/* Pino do Destino Pesquisado (ESTILO TEARDROP / DROP PIN CLÁSSICO) */}
                 {destinoCoords && (
                     <Mapbox.PointAnnotation
@@ -822,6 +891,55 @@ export default function MapboxView() {
                     );
                 })}
             </Mapbox.MapView>
+
+            {/* CARD FLUTUANTE DE DETALHES DO PONTO DE ACOLHIMENTO (SPRINT 3) */}
+            {pontoSelecionado && !modoRelatoAtivo && (
+                <View style={styles.cardPontoAcolhimento}>
+                    <View style={styles.topoPontoAcolhimento}>
+                        <View style={{ flex: 1 }}>
+                            <View style={styles.tagAcolhimento}>
+                                <Text style={styles.textoTagAcolhimento}>Ponto de Acolhimento</Text>
+                            </View>
+                            <Text style={styles.tituloPontoAcolhimento} numberOfLines={2}>
+                                {pontoSelecionado.nomePonto}
+                            </Text>
+                        </View>
+                        <TouchableOpacity
+                            style={styles.botaoFecharPonto}
+                            onPress={() => setPontoSelecionado(null)}
+                        >
+                            <Text style={styles.textoFecharPonto}>✕</Text>
+                        </TouchableOpacity>
+                    </View>
+
+                    <View style={styles.detalhesPontoContainer}>
+                        <Text style={styles.textoEnderecoPonto}>📍 {pontoSelecionado.endereco}</Text>
+                        {pontoSelecionado.telefone ? (
+                            <Text style={styles.textoTelefonePonto}>📞 {pontoSelecionado.telefone}</Text>
+                        ) : null}
+                        <View style={styles.badgeVagasContainer}>
+                            <View style={styles.badgeVagas}>
+                                <Text style={styles.textoBadgeVagas}>
+                                    {pontoSelecionado.vagas} vagas disponíveis ({pontoSelecionado.capacidadePessoas} total)
+                                </Text>
+                            </View>
+                        </View>
+                    </View>
+
+                    <TouchableOpacity
+                        style={styles.botaoTracarRotaPonto}
+                        activeOpacity={0.85}
+                        onPress={() => {
+                            const coords: [number, number] = [pontoSelecionado.longitude, pontoSelecionado.latitude];
+                            const nome = pontoSelecionado.nomePonto;
+                            setPontoSelecionado(null);
+                            tracarRotaAteDestino(coords, nome);
+                        }}
+                    >
+                        <Text style={styles.textoBotaoTracarRotaPonto}>🛡️ Traçar Rota Segura até aqui</Text>
+                    </TouchableOpacity>
+                </View>
+            )}
 
             {/* SELETOR E COMPARADOR DE ROTAS FLUTUANTE (PILAR 2) */}
             {opcoesRotas.length > 0 && (

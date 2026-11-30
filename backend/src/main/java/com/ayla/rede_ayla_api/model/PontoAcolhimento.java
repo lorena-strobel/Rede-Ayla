@@ -1,6 +1,7 @@
 package com.ayla.rede_ayla_api.model;
 
 import jakarta.persistence.*;
+import org.locationtech.jts.geom.Point;
 
 @Entity
 @Table(name="ponto_acolhimento")
@@ -23,6 +24,9 @@ public class PontoAcolhimento {
 
     @Column(nullable = false)
     private int vagas;
+
+    @Column(columnDefinition = "geometry(Point,4326)")
+    private Point localizacao;
 
     public PontoAcolhimento() {
 
@@ -74,5 +78,13 @@ public class PontoAcolhimento {
 
     public void setVagas(int vagas) {
         this.vagas = vagas;
+    }
+
+    public Point getLocalizacao() {
+        return localizacao;
+    }
+
+    public void setLocalizacao(Point localizacao) {
+        this.localizacao = localizacao;
     }
 }

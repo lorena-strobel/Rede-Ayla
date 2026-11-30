@@ -1,10 +1,12 @@
 package com.ayla.rede_ayla_api.config;
 
 import com.ayla.rede_ayla_api.model.Perfil;
+import com.ayla.rede_ayla_api.model.PontoAcolhimento;
 import com.ayla.rede_ayla_api.model.TipoOcorrencia;
 import com.ayla.rede_ayla_api.model.Usuario;
 import com.ayla.rede_ayla_api.model.ZonaRisco;
 import com.ayla.rede_ayla_api.repository.PerfilRepository;
+import com.ayla.rede_ayla_api.repository.PontoAcolhimentoRepository;
 import com.ayla.rede_ayla_api.repository.TipoOcorrenciaRepository;
 import com.ayla.rede_ayla_api.repository.UsuarioRepository;
 import com.ayla.rede_ayla_api.repository.ZonaRiscoRepository;
@@ -29,6 +31,9 @@ public class DataInitializer implements CommandLineRunner {
 
     @Autowired
     private ZonaRiscoRepository zonaRiscoRepository;
+
+    @Autowired
+    private PontoAcolhimentoRepository pontoAcolhimentoRepository;
 
     private final GeometryFactory geometryFactory = new GeometryFactory(new PrecisionModel(), 4326);
 
@@ -74,6 +79,48 @@ public class DataInitializer implements CommandLineRunner {
             criarZonaRisco("Região do Porto / Orla", 2, 350, -56.1050, -15.6120);
             criarZonaRisco("Entorno Rodoviária de Cuiabá", 4, 500, -56.0820, -15.5810);
         }
+
+        // 5. Carga inicial de Pontos de Acolhimento Físicos (Cuiabá - MT)
+        if (pontoAcolhimentoRepository.count() == 0) {
+            criarPontoAcolhimento(
+                    "Casa da Mulher Cuiabana",
+                    "Rua Barão de Melgaço, 2777 - Centro Sul, Cuiabá - MT",
+                    "(65) 3614-5500",
+                    50,
+                    20,
+                    -56.0945,
+                    -15.6022
+            );
+            criarPontoAcolhimento(
+                    "Delegacia Especializada de Defesa da Mulher (DEDM)",
+                    "Av. Dante Martins de Oliveira, s/n - Planalto, Cuiabá - MT",
+                    "(65) 3901-4263",
+                    30,
+                    15,
+                    -56.0489,
+                    -15.5845
+            );
+            criarPontoAcolhimento(
+                    "Plantão 24h de Atendimento à Mulher",
+                    "Rua Joaquim Murtinho, 789 - Centro Norte, Cuiabá - MT",
+                    "(65) 3901-4825",
+                    25,
+                    10,
+                    -56.0980,
+                    -15.5960
+            );
+        }
+    }
+
+    private void criarPontoAcolhimento(String nome, String endereco, String telefone, int capacidade, int vagas, double lng, double lat) {
+        PontoAcolhimento ponto = new PontoAcolhimento();
+        ponto.setNomePonto(nome);
+        ponto.setEndereco(endereco);
+        ponto.setTelefone(telefone);
+        ponto.setCapacidadePessoas(capacidade);
+        ponto.setVagas(vagas);
+        ponto.setLocalizacao(geometryFactory.createPoint(new Coordinate(lng, lat)));
+        pontoAcolhimentoRepository.save(ponto);
     }
 
     private void criarTipoOcorrencia(String nome, String gravidade, long nivel) {

@@ -1,0 +1,55 @@
+erDiagram
+    PERFIS ||--o{ USUARIOS : "possui"
+    USUARIOS ||--o{ RELATOS : "registra"
+    TIPO_OCORRENCIA ||--o{ RELATOS : "categoriza"
+
+    PERFIS {
+        BIGINT id PK
+        VARCHAR nome
+    }
+
+    USUARIOS {
+        BIGINT id PK
+        VARCHAR login
+        VARCHAR email
+        VARCHAR senha
+        VARCHAR cpf
+        BIGINT perfil_id FK
+    }
+
+    TIPO_OCORRENCIA {
+        BIGINT id PK
+        VARCHAR nome
+        VARCHAR gravidade
+        BIGINT nivelGravidade
+    }
+
+    RELATOS {
+        BIGINT id PK
+        GEOMETRY localizacao
+        VARCHAR status
+        TEXT descricao
+        TIMESTAMP dataCriacao
+        TIMESTAMP dataAtualizacao
+        TIMESTAMP dataOcorrencia
+        BIGINT usuario_id FK
+        BIGINT tipo_ocorrencia_id FK
+    }
+
+    ZONA_RISCO {
+        BIGINT id PK
+        VARCHAR nomeZona
+        BIGINT nivelAlerta
+        BIGINT raioAbrangencia
+        GEOMETRY centro
+    }
+
+    PONTO_ACOLHIMENTO {
+        BIGINT id PK
+        VARCHAR nomePonto
+        VARCHAR endereco
+        VARCHAR telefone
+        INT capacidadePessoas
+        INT vagas
+        GEOMETRY localizacao
+    }
