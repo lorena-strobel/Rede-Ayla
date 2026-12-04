@@ -13,7 +13,7 @@ public interface ZonaRiscoRepository extends JpaRepository<ZonaRisco, Long> {
 
     /**
      * Busca todas as zonas de risco cujo raio de abrangência intersecta
-     * ou está a uma distância de risco da linha da rota (LineString em WKT).
+     * ou está a uma distância de risco da linha da rota .
      */
     @Query(value = "SELECT * FROM zona_risco z WHERE ST_DWithin(cast(z.centro as geography), cast(ST_GeomFromText(:linhaWkt, 4326) as geography), z.raio_abrangencia) = true", nativeQuery = true)
     List<ZonaRisco> buscarZonasInterceptadasPelaLinha(@Param("linhaWkt") String linhaWkt);
