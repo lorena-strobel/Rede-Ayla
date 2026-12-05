@@ -164,6 +164,38 @@ export default function MapboxView() {
         }
     };
 
+    /**
+     * Atualização rápida de vagas do abrigo (História R36 do Backlog)
+     */
+    const handleAjustarVagas = async (ponto: PontoAcolhimentoItem, delta: number) => {
+        const novasVagas = Math.max(0, Math.min(ponto.capacidadePessoas, ponto.vagas + delta));
+        if (novasVagas === ponto.vagas) return;
+
+        try {
+            const payload = {
+                nomePonto: ponto.nomePonto,
+                endereco: ponto.endereco,
+                telefone: ponto.telefone,
+                capacidadePessoas: ponto.capacidadePessoas,
+                vagas: novasVagas,
+                latitude: ponto.latitude,
+                longitude: ponto.longitude,
+            };
+
+            const res = await api.put(`/pontos-acolhimento/${ponto.id}`, payload);
+            const atualizado = res.data;
+
+            // Atualiza o ponto selecionado e a lista na memória
+            setPontoSelecionado(atualizado);
+            setPontosAcolhimento(prev =>
+                prev.map(p => (p.id === atualizado.id ? atualizado : p))
+            );
+        } catch (error) {
+            console.error("Erro ao atualizar vagas:", error);
+            Alert.alert("Erro", "Não foi possível atualizar as vagas do ponto de acolhimento.");
+        }
+    };
+
     useEffect(() => {
         carregarZonasRisco();
         carregarTiposOcorrencia();
@@ -193,7 +225,7 @@ export default function MapboxView() {
     }, []);
 
     /**
-     * Busca de alta precisão geográfica focada em Cuiabá e Várzea Grande - MT.
+     * Busca de precisão geográfica focada em Cuiabá e Várzea Grande - MT.
      * Utiliza OpenStreetMap (Nominatim) com Bounding Box metropolitano prioritário,
      * garantindo localização imediata de pontos de interesse comerciais e públicos
      * com fallback inteligente para o Mapbox Places Geocoding API.
@@ -655,6 +687,17 @@ export default function MapboxView() {
                 </Text>
             </TouchableOpacity>
 
+            {/* Botão de Atalho para Cadastrar Ponto de Acolhimento */}
+            {!modoRelatoAtivo && opcoesRotas.length === 0 && (
+                <TouchableOpacity
+                    style={styles.botaoAdicionarPonto}
+                    activeOpacity={0.85}
+                    onPress={() => router.push('/cadastrarponto' as any)}
+                >
+                    <Text style={styles.textoBotaoAdicionarPonto}>+ 🏠 Novo Abrigo</Text>
+                </TouchableOpacity>
+            )}
+
             {/* Painel Flutuante da Legenda de Cores */}
             {legendaVisivel && (
                 <View style={styles.cardLegenda}>
@@ -922,6 +965,24 @@ export default function MapboxView() {
                                 <Text style={styles.textoBadgeVagas}>
                                     {pontoSelecionado.vagas} vagas disponíveis ({pontoSelecionado.capacidadePessoas} total)
                                 </Text>
+                            </View>
+
+                            {/* Gestão rápida de vagas para Administração (R36) */}
+                            <View style={styles.botoesAjusteVagasWrapper}>
+                                <TouchableOpacity
+                                    style={styles.botaoAjusteVaga}
+                                    activeOpacity={0.7}
+                                    onPress={() => handleAjustarVagas(pontoSelecionado, -1)}
+                                >
+                                    <Text style={styles.textoBotaoAjusteVaga}>-1</Text>
+                                </TouchableOpacity>
+                                <TouchableOpacity
+                                    style={styles.botaoAjusteVaga}
+                                    activeOpacity={0.7}
+                                    onPress={() => handleAjustarVagas(pontoSelecionado, 1)}
+                                >
+                                    <Text style={styles.textoBotaoAjusteVaga}>+1</Text>
+                                </TouchableOpacity>
                             </View>
                         </View>
                     </View>

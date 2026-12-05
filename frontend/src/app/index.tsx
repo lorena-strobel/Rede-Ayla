@@ -47,7 +47,7 @@ export default function HomeScreen() {
           </View>
         </View>
 
-        {/* Botão único direcionando para o mapa */}
+        {/* Botão direcionando para o mapa */}
         <TouchableOpacity
           style={styles.mainCtaButton}
           activeOpacity={0.85}
@@ -57,6 +57,18 @@ export default function HomeScreen() {
             <Text style={styles.mainCtaSubtitle}>Ver rotas seguras e alertas ao seu redor</Text>
           </View>
           <Text style={styles.mainCtaArrow}>➔</Text>
+        </TouchableOpacity>
+
+        {/* Botão de Administração: Cadastrar Ponto de Apoio */}
+        <TouchableOpacity
+          style={styles.secondaryCtaButton}
+          activeOpacity={0.85}
+          onPress={() => router.push('/cadastrarponto' as any)}>
+          <View style={styles.mainCtaTextContainer}>
+            <Text style={styles.secondaryCtaTitle}>+ Cadastrar Ponto de Apoio</Text>
+            <Text style={styles.secondaryCtaSubtitle}>Cadastre Pontos de acolhimento</Text>
+          </View>
+          <Text style={styles.secondaryCtaArrow}>🏠</Text>
         </TouchableOpacity>
       </ScrollView>
     </SafeAreaView>
@@ -154,6 +166,38 @@ const styles = StyleSheet.create({
     color: '#FFFFFF',
     fontSize: 18,
     fontWeight: '700',
+    marginLeft: 8,
+  },
+  secondaryCtaButton: {
+    width: '100%',
+    maxWidth: 340,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1.5,
+    borderColor: '#E0E7FF',
+    borderRadius: 16,
+    paddingVertical: 14,
+    paddingHorizontal: 20,
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginTop: 12,
+    shadowColor: '#1E1B4B',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.08,
+    shadowRadius: 10,
+    elevation: 2,
+  },
+  secondaryCtaTitle: {
+    color: '#1E1B4B',
+    fontSize: 15,
+    fontWeight: '700',
+    marginBottom: 2,
+  },
+  secondaryCtaSubtitle: {
+    color: '#6B7280',
+    fontSize: 12,
+  },
+  secondaryCtaArrow: {
+    fontSize: 18,
     marginLeft: 8,
   },
 });
