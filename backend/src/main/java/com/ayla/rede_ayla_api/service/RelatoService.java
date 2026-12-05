@@ -68,10 +68,54 @@ public class RelatoService {
     }
 
     public List<RelatoResponseDTO> listarTodos() {
-        return relatoRepository.findAll()
+        return relatoRepository.buscarTodosOrdenados()
                 .stream()
                 .map(this::converterParaResponseDTO)
                 .collect(Collectors.toList());
+    }
+
+    public List<RelatoResponseDTO> listarPorStatus(String status) {
+        return relatoRepository.buscarPorStatus(status.trim().toUpperCase())
+                .stream()
+                .map(this::converterParaResponseDTO)
+                .collect(Collectors.toList());
+    }
+
+    public RelatoResponseDTO atualizarStatus(Long id, String novoStatus) {
+        if (novoStatus == null || novoStatus.trim().isEmpty()) {
+            throw new IllegalArgumentException("Informe o novo status (PENDENTE, APROVADO ou REJEITADO).");
+        }
+
+        String statusNormalizado = novoStatus.trim().toUpperCase();
+        if (!statusNormalizado.equals("PENDENTE")
+                && !statusNormalizado.equals("APROVADO")
+                && !statusNormalizado.equals("REJEITADO")) {
+            throw new IllegalArgumentException("Status inválido. Use PENDENTE, APROVADO ou REJEITADO.");
+        }
+
+        Relato relato = relatoRepository.findById(id)
+                .orElseThrow(() -> new IllegalArgumentException("Relato não encontrado."));
+
+        relato.setStatus(statusNormalizado);
+        relato.setDataAtualizacao(LocalDateTime.now());
+        Relato atualizado = relatoRepository.save(relato);
+
+        // Recalcula a classificação de risco das zonas após aprovação/rejeição
+        try {
+            calculoRiscoService.recalcularTodasZonas();
+        } catch (Exception e) {
+            // Continua mesmo se houver aviso no cálculo
+        }
+
+        return converterParaResponseDTO(atualizado);
+    }
+
+    public RelatoResponseDTO aprovar(Long id) {
+        return atualizarStatus(id, "APROVADO");
+    }
+
+    public RelatoResponseDTO rejeitar(Long id) {
+        return atualizarStatus(id, "REJEITADO");
     }
 
     private RelatoResponseDTO converterParaResponseDTO(Relato relato) {
@@ -87,6 +131,10 @@ public class RelatoService {
         dto.setDataCriacao(relato.getDataCriacao());
         dto.setDescricao(relato.getDescricao());
         dto.setDataOcorrencia(relato.getDataOcorrencia() != null ? relato.getDataOcorrencia() : relato.getDataCriacao());
+
+        if (relato.getUsuario() != null) {
+            dto.setUsuarioLogin(relato.getUsuario().getLogin());
+        }
 
         if (relato.getTipoOcorrencia() != null) {
             dto.setTipoOcorrenciaNome(relato.getTipoOcorrencia().getNome());

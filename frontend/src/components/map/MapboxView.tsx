@@ -13,6 +13,7 @@ import {
 } from 'react-native';
 import { api } from '../../services/api';
 import { router } from 'expo-router';
+import { useAuth } from '../../contexts/AuthContext';
 import BarraPesquisa from "./BarraPesquisa";
 import { styles } from './MapboxView.styles';
 
@@ -82,6 +83,7 @@ const TIPOS_FALLBACK: TipoOcorrenciaItem[] = [
 
 export default function MapboxView() {
     const cameraRef = useRef<Mapbox.Camera>(null);
+    const { usuario } = useAuth();
 
     const [zonasRisco, setZonasRisco] = useState<ZonaRiscoItem[]>([]);
     const [relatos, setRelatos] = useState<RelatoItem[]>([]);
@@ -145,7 +147,10 @@ export default function MapboxView() {
             const res = await api.get('/relatos');
             console.log("[MapboxView] Relatos recebidos do banco:", res.data?.length, res.data);
             if (Array.isArray(res.data)) {
-                setRelatos(res.data);
+                const relatosVisiveis = res.data.filter(
+                    (r: RelatoItem) => (r.status || '').toUpperCase() !== 'REJEITADO'
+                );
+                setRelatos(relatosVisiveis);
             }
         } catch (error: any) {
             console.warn("Aviso ao buscar relatos existentes:", error?.message || error);
@@ -581,7 +586,7 @@ export default function MapboxView() {
             longitude: coordSelecionada[0],
             descricao: (prefixoEndereco + descricao.trim()).trim(),
             tipoOcorrenciaId: tipoSelecionado.id,
-            usuarioId: 1, // Usuário padrão para desenvolvimento
+            usuarioId: usuario?.id ?? 1,
         };
 
         setEnviando(true);

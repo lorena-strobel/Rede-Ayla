@@ -40,21 +40,20 @@ public class DataInitializer implements CommandLineRunner {
     @Override
     public void run(String... args) {
         // 1. Carga inicial de Perfis
-        Perfil perfilUsuaria = null;
-        if (perfilRepository.count() == 0) {
-            perfilUsuaria = new Perfil();
-            perfilUsuaria.setNome("USUARIA");
-            perfilRepository.save(perfilUsuaria);
+        Perfil perfilUsuaria = perfilRepository.buscarPorNome("USUARIA").orElseGet(() -> {
+            Perfil p = new Perfil();
+            p.setNome("USUARIA");
+            return perfilRepository.save(p);
+        });
 
-            Perfil perfilAdmin = new Perfil();
-            perfilAdmin.setNome("ADMIN");
-            perfilRepository.save(perfilAdmin);
-        } else {
-            perfilUsuaria = perfilRepository.findAll().get(0);
-        }
+        Perfil perfilAdmin = perfilRepository.buscarPorNome("ADMIN").orElseGet(() -> {
+            Perfil p = new Perfil();
+            p.setNome("ADMIN");
+            return perfilRepository.save(p);
+        });
 
-        // 2. Carga inicial de Usuário Padrão para testes
-        if (usuarioRepository.count() == 0 && perfilUsuaria != null) {
+        // 2. Carga inicial de Usuária Padrão e Administradora Padrão para testes
+        if (usuarioRepository.buscarPorEmail("mulher@redeayla.com").isEmpty()) {
             Usuario usuario = new Usuario();
             usuario.setLogin("usuaria_padrao");
             usuario.setEmail("mulher@redeayla.com");
@@ -62,6 +61,16 @@ public class DataInitializer implements CommandLineRunner {
             usuario.setCpf("000.000.000-00");
             usuario.setPerfil(perfilUsuaria);
             usuarioRepository.save(usuario);
+        }
+
+        if (usuarioRepository.buscarPorEmail("admin@redeayla.com").isEmpty()) {
+            Usuario admin = new Usuario();
+            admin.setLogin("admin_ayla");
+            admin.setEmail("admin@redeayla.com");
+            admin.setSenha("admin123");
+            admin.setCpf("111.111.111-11");
+            admin.setPerfil(perfilAdmin);
+            usuarioRepository.save(admin);
         }
 
         // 3. Carga inicial de Tipos de Ocorrência

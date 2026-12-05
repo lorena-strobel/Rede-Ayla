@@ -13,6 +13,7 @@ public class RelatoResponseDTO {
     private LocalDateTime dataCriacao;
     private String descricao;
     private LocalDateTime dataOcorrencia;
+    private String usuarioLogin;
 
     public RelatoResponseDTO() {}
 
@@ -45,4 +46,7 @@ public class RelatoResponseDTO {
 
     public LocalDateTime getDataOcorrencia() { return dataOcorrencia; }
     public void setDataOcorrencia(LocalDateTime dataOcorrencia) { this.dataOcorrencia = dataOcorrencia; }
+
+    public String getUsuarioLogin() { return usuarioLogin; }
+    public void setUsuarioLogin(String usuarioLogin) { this.usuarioLogin = usuarioLogin; }
 }

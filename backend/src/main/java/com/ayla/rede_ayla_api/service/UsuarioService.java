@@ -1,0 +1,147 @@
+package com.ayla.rede_ayla_api.service;
+
+import com.ayla.rede_ayla_api.dto.LoginDTO;
+import com.ayla.rede_ayla_api.dto.UsuarioCadastroDTO;
+import com.ayla.rede_ayla_api.dto.UsuarioResponseDTO;
+import com.ayla.rede_ayla_api.model.Perfil;
+import com.ayla.rede_ayla_api.model.Usuario;
+import com.ayla.rede_ayla_api.repository.PerfilRepository;
+import com.ayla.rede_ayla_api.repository.UsuarioRepository;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Service;
+
+import java.util.List;
+import java.util.stream.Collectors;
+
+@Service
+public class UsuarioService {
+
+    @Autowired
+    private UsuarioRepository usuarioRepository;
+
+    @Autowired
+    private PerfilRepository perfilRepository;
+
+    public List<UsuarioResponseDTO> listarTodos() {
+        return usuarioRepository.findAll()
+                .stream()
+                .map(UsuarioResponseDTO::new)
+                .collect(Collectors.toList());
+    }
+
+    public UsuarioResponseDTO buscarPorId(Long id) {
+        Usuario usuario = usuarioRepository.findById(id)
+                .orElseThrow(() -> new IllegalArgumentException("Usuário não encontrado."));
+        return new UsuarioResponseDTO(usuario);
+    }
+
+    public UsuarioResponseDTO cadastrar(UsuarioCadastroDTO dto) {
+        if (dto.getLogin() == null || dto.getLogin().trim().isEmpty()) {
+            throw new IllegalArgumentException("Informe um nome de usuário (login).");
+        }
+        if (dto.getEmail() == null || dto.getEmail().trim().isEmpty()) {
+            throw new IllegalArgumentException("Informe um e-mail válido.");
+        }
+        if (dto.getCpf() == null || dto.getCpf().trim().isEmpty()) {
+            throw new IllegalArgumentException("Informe o CPF.");
+        }
+        if (dto.getSenha() == null || dto.getSenha().trim().length() < 6) {
+            throw new IllegalArgumentException("A senha deve ter pelo menos 6 caracteres.");
+        }
+
+        String login = dto.getLogin().trim();
+        String email = dto.getEmail().trim().toLowerCase();
+        String cpf = dto.getCpf().trim();
+
+        if (usuarioRepository.buscarPorEmail(email).isPresent()) {
+            throw new IllegalArgumentException("Este e-mail já está cadastrado.");
+        }
+        if (usuarioRepository.buscarPorLogin(login).isPresent()) {
+            throw new IllegalArgumentException("Este nome de usuário já está em uso.");
+        }
+        if (usuarioRepository.buscarPorCpf(cpf).isPresent()) {
+            throw new IllegalArgumentException("Este CPF já está cadastrado.");
+        }
+
+        String nomePerfil = (dto.getPerfil() != null && !dto.getPerfil().trim().isEmpty())
+                ? dto.getPerfil().trim().toUpperCase()
+                : "USUARIA";
+
+        Perfil perfil = perfilRepository.buscarPorNome(nomePerfil)
+                .orElseThrow(() -> new IllegalArgumentException("Perfil '" + nomePerfil + "' não encontrado."));
+
+        Usuario usuario = new Usuario();
+        usuario.setLogin(login);
+        usuario.setEmail(email);
+        usuario.setCpf(cpf);
+        usuario.setSenha(dto.getSenha().trim());
+        usuario.setPerfil(perfil);
+
+        Usuario salvo = usuarioRepository.save(usuario);
+        return new UsuarioResponseDTO(salvo);
+    }
+
+    public UsuarioResponseDTO login(LoginDTO dto) {
+        if (dto.getEmail() == null || dto.getEmail().trim().isEmpty()
+                || dto.getSenha() == null || dto.getSenha().trim().isEmpty()) {
+            throw new IllegalArgumentException("Informe o e-mail/usuário e a senha.");
+        }
+
+        String identificador = dto.getEmail().trim();
+
+        Usuario usuario = usuarioRepository.buscarPorEmail(identificador.toLowerCase())
+                .or(() -> usuarioRepository.buscarPorLogin(identificador))
+                .orElseThrow(() -> new IllegalArgumentException("E-mail/usuário ou senha inválidos."));
+
+        if (!usuario.getSenha().equals(dto.getSenha().trim())) {
+            throw new IllegalArgumentException("E-mail/usuário ou senha inválidos.");
+        }
+
+        return new UsuarioResponseDTO(usuario);
+    }
+
+    public UsuarioResponseDTO atualizar(Long id, UsuarioCadastroDTO dto) {
+        Usuario usuario = usuarioRepository.findById(id)
+                .orElseThrow(() -> new IllegalArgumentException("Usuário não encontrado."));
+
+        if (dto.getLogin() != null && !dto.getLogin().trim().isEmpty()) {
+            String novoLogin = dto.getLogin().trim();
+            usuarioRepository.buscarPorLogin(novoLogin)
+                    .filter(u -> !u.getId().equals(id))
+                    .ifPresent(u -> {
+                        throw new IllegalArgumentException("Este nome de usuário já está em uso.");
+                    });
+            usuario.setLogin(novoLogin);
+        }
+
+        if (dto.getEmail() != null && !dto.getEmail().trim().isEmpty()) {
+            String novoEmail = dto.getEmail().trim().toLowerCase();
+            usuarioRepository.buscarPorEmail(novoEmail)
+                    .filter(u -> !u.getId().equals(id))
+                    .ifPresent(u -> {
+                        throw new IllegalArgumentException("Este e-mail já está cadastrado.");
+                    });
+            usuario.setEmail(novoEmail);
+        }
+
+        if (dto.getCpf() != null && !dto.getCpf().trim().isEmpty()) {
+            String novoCpf = dto.getCpf().trim();
+            usuarioRepository.buscarPorCpf(novoCpf)
+                    .filter(u -> !u.getId().equals(id))
+                    .ifPresent(u -> {
+                        throw new IllegalArgumentException("Este CPF já está cadastrado.");
+                    });
+            usuario.setCpf(novoCpf);
+        }
+
+        if (dto.getSenha() != null && !dto.getSenha().trim().isEmpty()) {
+            if (dto.getSenha().trim().length() < 6) {
+                throw new IllegalArgumentException("A senha deve ter pelo menos 6 caracteres.");
+            }
+            usuario.setSenha(dto.getSenha().trim());
+        }
+
+        Usuario atualizado = usuarioRepository.save(usuario);
+        return new UsuarioResponseDTO(atualizado);
+    }
+}

@@ -59,6 +59,10 @@ public class CalculoRiscoService {
         double scoreTotal = 0.0;
 
         for (Relato relato : relatos) {
+            if ("REJEITADO".equalsIgnoreCase(relato.getStatus())) {
+                continue; // Relatos rejeitados pela moderação não entram no cálculo de risco
+            }
+
             // Fator 1: Gravidade do Tipo de Ocorrência (1 a 5)
             long gravidade = 2; // Padrão
             if (relato.getTipoOcorrencia() != null && relato.getTipoOcorrencia().getNivelGravidade() > 0) {
