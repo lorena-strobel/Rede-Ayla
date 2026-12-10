@@ -4,15 +4,28 @@ import com.ayla.rede_ayla_api.model.Relato;
 import com.ayla.rede_ayla_api.model.ZonaRisco;
 import com.ayla.rede_ayla_api.repository.RelatoRepository;
 import com.ayla.rede_ayla_api.repository.ZonaRiscoRepository;
+import org.locationtech.jts.geom.Coordinate;
+import org.locationtech.jts.geom.GeometryFactory;
+import org.locationtech.jts.geom.Point;
+import org.locationtech.jts.geom.PrecisionModel;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 @Service
 public class CalculoRiscoService {
+
+    // Parâmetros de agrupamento espacial dinâmico para criação automática de zonas
+    private static final long RAIO_ZONA_AUTOMATICA_METROS = 400L;
+    private static final int MINIMO_RELATOS_NOVA_ZONA = 2;
+    private static final long GRAVIDADE_CRITICA_MINIMA = 5L;
+
+    private final GeometryFactory geometryFactory = new GeometryFactory(new PrecisionModel(), 4326);
 
     @Autowired
     private ZonaRiscoRepository zonaRiscoRepository;
@@ -44,6 +57,82 @@ public class CalculoRiscoService {
         }
 
         return zonas;
+    }
+
+    /**
+     * Agrupamento Espacial Dinâmico:
+     * Quando um relato ocorre fora das zonas existentes, verifica se há concentração
+     * mínima de relatos ativos (2+ em 400m) ou 1 relato de gravidade crítica aprovado
+     * pela moderação. Se atingir o critério, cria automaticamente uma nova ZonaRisco
+     * centrada no centroide geográfico dos relatos da região.
+     */
+    public ZonaRisco avaliarGeracaoAutomaticaZona(Relato relato) {
+        if (relato == null || relato.getLocalizacao() == null) {
+            return null;
+        }
+        if ("REJEITADO".equalsIgnoreCase(relato.getStatus())) {
+            return null;
+        }
+
+        // Se o ponto já pertence a uma zona existente, não cria zona duplicada
+        List<ZonaRisco> zonasExistentes = zonaRiscoRepository.buscarZonasQueContemPonto(relato.getLocalizacao());
+        if (!zonasExistentes.isEmpty()) {
+            return null;
+        }
+
+        // Busca relatos ativos dentro do raio padrão de agrupamento (400m)
+        List<Relato> relatosProximos = relatoRepository.buscarPorProximidade(
+                relato.getLocalizacao(),
+                RAIO_ZONA_AUTOMATICA_METROS
+        );
+
+        boolean criticoAprovado = "APROVADO".equalsIgnoreCase(relato.getStatus())
+                && relato.getTipoOcorrencia() != null
+                && relato.getTipoOcorrencia().getNivelGravidade() >= GRAVIDADE_CRITICA_MINIMA;
+
+        if (relatosProximos.size() < MINIMO_RELATOS_NOVA_ZONA && !criticoAprovado) {
+            return null;
+        }
+
+        // Calcula o centroide geográfico dos relatos agrupados
+        double somaLng = 0.0;
+        double somaLat = 0.0;
+        int contagem = 0;
+        for (Relato r : relatosProximos) {
+            if (r.getLocalizacao() != null) {
+                somaLng += r.getLocalizacao().getX();
+                somaLat += r.getLocalizacao().getY();
+                contagem++;
+            }
+        }
+
+        Point centro = (contagem > 0)
+                ? geometryFactory.createPoint(new Coordinate(somaLng / contagem, somaLat / contagem))
+                : relato.getLocalizacao();
+
+        ZonaRisco novaZona = new ZonaRisco();
+        novaZona.setNomeZona(extrairNomeZonaDoRelato(relato));
+        novaZona.setRaioAbrangencia(RAIO_ZONA_AUTOMATICA_METROS);
+        novaZona.setCentro(centro);
+        novaZona.setNivelAlerta(calcularNivelPonderado(relatosProximos));
+
+        return zonaRiscoRepository.save(novaZona);
+    }
+
+    private String extrairNomeZonaDoRelato(Relato relato) {
+        if (relato.getDescricao() != null) {
+            Matcher matcher = Pattern.compile("^\\[([^\\]]+)\\]").matcher(relato.getDescricao().trim());
+            if (matcher.find()) {
+                String endereco = matcher.group(1).trim();
+                if (!endereco.isEmpty()) {
+                    if (endereco.length() > 60) {
+                        endereco = endereco.substring(0, 60).trim();
+                    }
+                    return "Área de Atenção - " + endereco;
+                }
+            }
+        }
+        return "Área de Atenção (Detecção Automática)";
     }
 
     /**

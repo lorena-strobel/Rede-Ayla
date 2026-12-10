@@ -13,6 +13,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
+import { Ionicons } from '@expo/vector-icons';
 import { api } from '@/services/api';
 import { useAuth } from '@/contexts/AuthContext';
 
@@ -34,6 +35,32 @@ function formatarCpf(valor: string): string {
   return `${digitos.slice(0, 3)}.${digitos.slice(3, 6)}.${digitos.slice(6, 9)}-${digitos.slice(9)}`;
 }
 
+function validarCpf(valor: string): boolean {
+  const digitos = valor.replace(/\D/g, '');
+  if (digitos.length !== 11) return false;
+  if (/^(\d)\1{10}$/.test(digitos)) return false;
+
+  let soma1 = 0;
+  for (let i = 0; i < 9; i++) {
+    soma1 += Number(digitos[i]) * (10 - i);
+  }
+  const resto1 = (soma1 * 10) % 11;
+  const dv1 = resto1 === 10 ? 0 : resto1;
+  if (dv1 !== Number(digitos[9])) return false;
+
+  let soma2 = 0;
+  for (let i = 0; i < 10; i++) {
+    soma2 += Number(digitos[i]) * (11 - i);
+  }
+  const resto2 = (soma2 * 10) % 11;
+  const dv2 = resto2 === 10 ? 0 : resto2;
+  return dv2 === Number(digitos[10]);
+}
+
+function validarEmail(valor: string): boolean {
+  return /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(valor.trim());
+}
+
 export default function CadastroScreen() {
   const { modo } = useLocalSearchParams<{ modo?: string }>();
   const { usuario, setUsuario } = useAuth();
@@ -45,11 +72,38 @@ export default function CadastroScreen() {
   const [senha, setSenha] = useState('');
   const [confirmarSenha, setConfirmarSenha] = useState('');
   const [perfil, setPerfil] = useState<'USUARIA' | 'ADMIN'>('USUARIA');
+  const [confirmaIdentidade, setConfirmaIdentidade] = useState(false);
   const [salvando, setSalvando] = useState(false);
 
+  const cpfDigitos = cpf.replace(/\D/g, '');
+  const cpfCompleto = cpfDigitos.length === 11;
+  const cpfEhValido = validarCpf(cpf);
+
   const handleSalvar = async () => {
-    if (!login.trim() || !email.trim() || !cpf.trim()) {
-      Alert.alert('Atenção', 'Preencha nome de usuário, e-mail e CPF.');
+    if (login.trim().length < 3) {
+      Alert.alert('Atenção', 'O nome de usuário deve ter pelo menos 3 caracteres.');
+      return;
+    }
+
+    if (!validarEmail(email)) {
+      Alert.alert('E-mail Inválido', 'Informe um endereço de e-mail válido.');
+      return;
+    }
+
+    const cpfAlteradoNaEdicao = isEdicao && usuario && cpf.trim() !== usuario.cpf;
+    if ((!isEdicao || cpfAlteradoNaEdicao) && !cpfEhValido) {
+      Alert.alert(
+        'Verificação de Identidade',
+        'Informe um CPF válido (11 dígitos verdadeiros) para confirmar sua identidade na Rede Ayla.'
+      );
+      return;
+    }
+
+    if (!isEdicao && !confirmaIdentidade) {
+      Alert.alert(
+        'Confirmação de Identidade',
+        'Marque a caixa confirmando a veracidade dos seus dados para concluir o cadastro.'
+      );
       return;
     }
 
@@ -163,15 +217,37 @@ export default function CadastroScreen() {
               onChangeText={setEmail}
             />
 
-            <Text style={styles.label}>CPF *</Text>
+            <Text style={styles.label}>CPF (para verificação de identidade) *</Text>
             <TextInput
-              style={styles.input}
+              style={[
+                styles.input,
+                cpfCompleto && (cpfEhValido ? styles.inputValido : styles.inputInvalido),
+              ]}
               placeholder="000.000.000-00"
               placeholderTextColor="#9CA3AF"
               keyboardType="numeric"
               value={cpf}
               onChangeText={(texto) => setCpf(formatarCpf(texto))}
             />
+            {cpfCompleto && (
+              <View style={styles.statusCpfRow}>
+                <Ionicons
+                  name={cpfEhValido ? 'checkmark-circle' : 'alert-circle'}
+                  size={15}
+                  color={cpfEhValido ? '#15803D' : '#DC2626'}
+                />
+                <Text
+                  style={[
+                    styles.statusCpfTexto,
+                    cpfEhValido ? styles.statusCpfValido : styles.statusCpfInvalido,
+                  ]}
+                >
+                  {cpfEhValido
+                    ? 'CPF válido — identidade verificada'
+                    : 'CPF inválido — verifique os números digitados'}
+                </Text>
+              </View>
+            )}
 
             {!isEdicao && (
               <>
@@ -190,7 +266,7 @@ export default function CadastroScreen() {
                         perfil === 'USUARIA' && styles.perfilOptionTextoAtivo,
                       ]}
                     >
-                      👩 Usuária
+                      Usuária
                     </Text>
                   </TouchableOpacity>
 
@@ -207,7 +283,7 @@ export default function CadastroScreen() {
                         perfil === 'ADMIN' && styles.perfilOptionTextoAdminAtivo,
                       ]}
                     >
-                      🛡️ Administradora
+                      Administradores
                     </Text>
                   </TouchableOpacity>
                 </View>
@@ -237,6 +313,24 @@ export default function CadastroScreen() {
               value={confirmarSenha}
               onChangeText={setConfirmarSenha}
             />
+
+            {!isEdicao && (
+              <TouchableOpacity
+                style={styles.verificacaoBox}
+                activeOpacity={0.8}
+                onPress={() => setConfirmaIdentidade(!confirmaIdentidade)}
+              >
+                <Ionicons
+                  name={confirmaIdentidade ? 'checkbox' : 'square-outline'}
+                  size={22}
+                  color={confirmaIdentidade ? BRAND.pink : '#6B7280'}
+                />
+                <Text style={styles.verificacaoTexto}>
+                  Confirmo que os dados e o CPF informados são verdadeiros para verificação de
+                  identidade na Rede Ayla.
+                </Text>
+              </TouchableOpacity>
+            )}
 
             <TouchableOpacity
               style={[styles.botaoPrincipal, salvando && styles.botaoDesabilitado]}
@@ -414,6 +508,47 @@ const styles = StyleSheet.create({
   textoLinkDestaque: {
     color: BRAND.pink,
     fontWeight: '700',
+  },
+  inputValido: {
+    borderColor: '#16A34A',
+    backgroundColor: '#F0FDF4',
+  },
+  inputInvalido: {
+    borderColor: '#DC2626',
+    backgroundColor: '#FEF2F2',
+  },
+  statusCpfRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    marginTop: 5,
+  },
+  statusCpfTexto: {
+    fontSize: 12,
+    fontWeight: '600',
+  },
+  statusCpfValido: {
+    color: '#15803D',
+  },
+  statusCpfInvalido: {
+    color: '#DC2626',
+  },
+  verificacaoBox: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 10,
+    marginTop: 16,
+    padding: 12,
+    borderRadius: 12,
+    backgroundColor: '#FDF2F8',
+    borderWidth: 1,
+    borderColor: '#FBCFE8',
+  },
+  verificacaoTexto: {
+    flex: 1,
+    fontSize: 12,
+    color: BRAND.dark,
+    lineHeight: 17,
   },
 });
 

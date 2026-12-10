@@ -14,7 +14,7 @@ export default function BarraPesquisa({
   setTextoBusca,
   onBuscar,
   onLimpar,
-  placeholder = "Pesquise um local de destino",
+  placeholder = "Pesquise um local",
 }: BarraPesquisaProps) {
   const handleLimpar = () => {
     setTextoBusca('');
@@ -35,6 +35,8 @@ export default function BarraPesquisa({
           returnKeyType="search"
           placeholderTextColor="#888888"
           autoCorrect={false}
+          multiline={false}
+          numberOfLines={1}
         />
         {textoBusca.length > 0 && (
           <TouchableOpacity
@@ -76,13 +78,17 @@ const styles = StyleSheet.create({
     borderRadius: 10,
     borderWidth: 1,
     borderColor: '#EDF2F7',
-    paddingHorizontal: 12,
+    paddingHorizontal: 10,
+    overflow: 'hidden',
   },
   searchInput: {
     flex: 1,
     height: 44,
-    fontSize: 15,
+    fontSize: 14,
     color: '#1A202C',
+    paddingVertical: 0,
+    includeFontPadding: false,
+    textAlignVertical: 'center',
   },
   clearButton: {
     padding: 6,
@@ -99,13 +105,13 @@ const styles = StyleSheet.create({
     backgroundColor: '#E91E63',
     justifyContent: 'center',
     alignItems: 'center',
-    paddingHorizontal: 16,
+    paddingHorizontal: 13,
     height: 44,
     borderRadius: 10,
   },
   searchButtonText: {
     color: '#FFFFFF',
     fontWeight: '700',
-    fontSize: 15,
+    fontSize: 14,
   },
 });

@@ -1,6 +1,7 @@
 package com.ayla.rede_ayla_api.dto;
 
 import com.ayla.rede_ayla_api.model.Usuario;
+import com.ayla.rede_ayla_api.service.UsuarioService;
 
 public class UsuarioResponseDTO {
     private Long id;
@@ -8,6 +9,7 @@ public class UsuarioResponseDTO {
     private String email;
     private String cpf;
     private String perfil;
+    private boolean identidadeVerificada;
 
     public UsuarioResponseDTO() {}
 
@@ -19,6 +21,8 @@ public class UsuarioResponseDTO {
         if (usuario.getPerfil() != null) {
             this.perfil = usuario.getPerfil().getNome();
         }
+        this.identidadeVerificada = UsuarioService.isCpfValido(usuario.getCpf())
+                && UsuarioService.isEmailValido(usuario.getEmail());
     }
 
     public Long getId() { return id; }
@@ -35,5 +39,8 @@ public class UsuarioResponseDTO {
 
     public String getPerfil() { return perfil; }
     public void setPerfil(String perfil) { this.perfil = perfil; }
+
+    public boolean isIdentidadeVerificada() { return identidadeVerificada; }
+    public void setIdentidadeVerificada(boolean identidadeVerificada) { this.identidadeVerificada = identidadeVerificada; }
 }
 

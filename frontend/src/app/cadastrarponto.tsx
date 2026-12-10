@@ -13,10 +13,13 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
+import { Ionicons } from '@expo/vector-icons';
 import * as Location from 'expo-location';
 import { api } from '@/services/api';
+import { useAuth } from '@/contexts/AuthContext';
 
 export default function CadastrarPontoScreen() {
+    const { isAdmin } = useAuth();
     // Estados do Formulário
     const [nomePonto, setNomePonto] = useState('');
     const [endereco, setEndereco] = useState('');
@@ -169,6 +172,32 @@ export default function CadastrarPontoScreen() {
         setLongitude('');
     };
 
+    if (!isAdmin) {
+        return (
+            <SafeAreaView style={styles.safeArea}>
+                <View style={styles.bloqueadoContainer}>
+                    <Ionicons name="lock-closed-outline" size={44} color="#1E1B4B" style={{ marginBottom: 12 }} />
+                    <Text style={styles.bloqueadoTitulo}>Área restrita à Administração</Text>
+                    <Text style={styles.bloqueadoTexto}>
+                        Somente contas com perfil de Administradora podem cadastrar pontos de acolhimento.
+                    </Text>
+                    <TouchableOpacity
+                        style={styles.botaoLoginAdmin}
+                        onPress={() => router.replace('/login' as never)}
+                    >
+                        <Text style={styles.textoBotaoLoginAdmin}>Ir para Login</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                        style={styles.botaoVoltarSimples}
+                        onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))}
+                    >
+                        <Text style={styles.textoVoltarSimples}>Voltar ao início</Text>
+                    </TouchableOpacity>
+                </View>
+            </SafeAreaView>
+        );
+    }
+
     return (
         <SafeAreaView style={styles.safeArea}>
             <KeyboardAvoidingView
@@ -184,7 +213,7 @@ export default function CadastrarPontoScreen() {
                     >
                         <Text style={styles.textoBotaoVoltar}>← Voltar</Text>
                     </TouchableOpacity>
-                    <Text style={styles.headerTitulo}>Cadastrar Abrigo</Text>
+                    <Text style={styles.headerTitulo}>Cadastrar Ponto</Text>
                     <View style={{ width: 60 }} />
                 </View>
 
@@ -309,7 +338,10 @@ export default function CadastrarPontoScreen() {
                                 <Text style={styles.textoBotaoSalvar}>Salvando Ponto...</Text>
                             </View>
                         ) : (
-                            <Text style={styles.textoBotaoSalvar}>Salvar Ponto de Acolhimento ➔</Text>
+                            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                                <Text style={styles.textoBotaoSalvar}>Salvar Ponto de Acolhimento</Text>
+                                <Ionicons name="arrow-forward" size={18} color="#FFFFFF" />
+                            </View>
                         )}
                     </TouchableOpacity>
 
@@ -449,5 +481,50 @@ const styles = StyleSheet.create({
         color: '#FFFFFF',
         fontSize: 16,
         fontWeight: 'bold',
+    },
+    bloqueadoContainer: {
+        flex: 1,
+        justifyContent: 'center',
+        alignItems: 'center',
+        paddingHorizontal: 28,
+    },
+    bloqueadoEmoji: {
+        fontSize: 44,
+        marginBottom: 12,
+    },
+    bloqueadoTitulo: {
+        fontSize: 20,
+        fontWeight: '800',
+        color: '#1E1B4B',
+        textAlign: 'center',
+        marginBottom: 8,
+    },
+    bloqueadoTexto: {
+        fontSize: 14,
+        color: '#6B7280',
+        textAlign: 'center',
+        lineHeight: 20,
+        marginBottom: 24,
+    },
+    botaoLoginAdmin: {
+        backgroundColor: '#E7267B',
+        borderRadius: 14,
+        paddingVertical: 14,
+        paddingHorizontal: 28,
+        marginBottom: 12,
+    },
+    textoBotaoLoginAdmin: {
+        color: '#FFFFFF',
+        fontSize: 15,
+        fontWeight: '700',
+    },
+    botaoVoltarSimples: {
+        paddingVertical: 10,
+        paddingHorizontal: 18,
+    },
+    textoVoltarSimples: {
+        color: '#6B7FD7',
+        fontSize: 14,
+        fontWeight: '700',
     },
 });

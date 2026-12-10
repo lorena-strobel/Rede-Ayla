@@ -1,6 +1,6 @@
 import Mapbox from '@rnmapbox/maps';
 import * as Location from 'expo-location';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
     ActivityIndicator,
     Alert,
@@ -12,7 +12,8 @@ import {
     View,
 } from 'react-native';
 import { api } from '../../services/api';
-import { router } from 'expo-router';
+import { router, useFocusEffect } from 'expo-router';
+import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { useAuth } from '../../contexts/AuthContext';
 import BarraPesquisa from "./BarraPesquisa";
 import { styles } from './MapboxView.styles';
@@ -83,7 +84,7 @@ const TIPOS_FALLBACK: TipoOcorrenciaItem[] = [
 
 export default function MapboxView() {
     const cameraRef = useRef<Mapbox.Camera>(null);
-    const { usuario } = useAuth();
+    const { usuario, isAdmin } = useAuth();
 
     const [zonasRisco, setZonasRisco] = useState<ZonaRiscoItem[]>([]);
     const [relatos, setRelatos] = useState<RelatoItem[]>([]);
@@ -110,6 +111,8 @@ export default function MapboxView() {
     const [coordSelecionada, setCoordSelecionada] = useState<number[] | null>(null);
     const [tipoSelecionado, setTipoSelecionado] = useState<TipoOcorrenciaItem | null>(null);
     const [descricao, setDescricao] = useState('');
+    const [dataOcorrenciaTexto, setDataOcorrenciaTexto] = useState('');
+    const [horaOcorrenciaTexto, setHoraOcorrenciaTexto] = useState('');
     const [enviando, setEnviando] = useState(false);
 
     // Novo fluxo de relato e localização com nome de rua real
@@ -207,6 +210,13 @@ export default function MapboxView() {
         carregarRelatos();
         carregarPontosAcolhimento();
     }, []);
+
+    // Recarrega os pontos de acolhimento ao voltar da tela de cadastro para o mapa
+    useFocusEffect(
+        useCallback(() => {
+            carregarPontosAcolhimento();
+        }, [])
+    );
 
     useEffect(() => {
         (async () => {
@@ -545,12 +555,89 @@ export default function MapboxView() {
         return fallback;
     };
 
-    // Ao clicar no mapa, posiciona o pino na rua exata e busca o nome da rua em tempo real
+    // Ao clicar no mapa, só posiciona o pino de ocorrência se a usuária ativou "Relatar Ocorrência"
     const lidarComCliqueNoMapa = async (evento: any) => {
+        if (!modoRelatoAtivo) {
+            if (pontoSelecionado) {
+                setPontoSelecionado(null);
+            }
+            return;
+        }
         const coordenadas = evento.geometry.coordinates;
         setCoordSelecionada(coordenadas);
-        setModoRelatoAtivo(true);
         await obterEnderecoPorCoordenadas(coordenadas as [number, number]);
+    };
+
+    const formatarDataMask = (valor: string) => {
+        const d = valor.replace(/\D/g, '').slice(0, 8);
+        if (d.length <= 2) return d;
+        if (d.length <= 4) return `${d.slice(0, 2)}/${d.slice(2)}`;
+        return `${d.slice(0, 2)}/${d.slice(2, 4)}/${d.slice(4)}`;
+    };
+
+    const formatarHoraMask = (valor: string) => {
+        const d = valor.replace(/\D/g, '').slice(0, 4);
+        if (d.length <= 2) return d;
+        return `${d.slice(0, 2)}:${d.slice(2)}`;
+    };
+
+    const definirDataHora = (base: Date) => {
+        const dd = String(base.getDate()).padStart(2, '0');
+        const mm = String(base.getMonth() + 1).padStart(2, '0');
+        const yyyy = String(base.getFullYear());
+        const hh = String(base.getHours()).padStart(2, '0');
+        const min = String(base.getMinutes()).padStart(2, '0');
+        setDataOcorrenciaTexto(`${dd}/${mm}/${yyyy}`);
+        setHoraOcorrenciaTexto(`${hh}:${min}`);
+    };
+
+    const formatarDataParaExibicao = (iso?: string) => {
+        if (!iso) return null;
+        const d = new Date(iso);
+        if (Number.isNaN(d.getTime())) return null;
+        const dd = String(d.getDate()).padStart(2, '0');
+        const mm = String(d.getMonth() + 1).padStart(2, '0');
+        const yyyy = d.getFullYear();
+        const hh = String(d.getHours()).padStart(2, '0');
+        const min = String(d.getMinutes()).padStart(2, '0');
+        return `${dd}/${mm}/${yyyy} às ${hh}:${min}`;
+    };
+
+    const parseDataHoraOcorrencia = (dataStr: string, horaStr: string): { iso?: string; erro?: string } => {
+        const mData = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(dataStr.trim());
+        const mHora = /^(\d{2}):(\d{2})$/.exec(horaStr.trim());
+        if (!mData) {
+            return { erro: 'Informe a data da ocorrência no formato DD/MM/AAAA.' };
+        }
+        if (!mHora) {
+            return { erro: 'Informe o horário da ocorrência no formato HH:MM.' };
+        }
+        const dia = Number(mData[1]);
+        const mes = Number(mData[2]);
+        const ano = Number(mData[3]);
+        const hora = Number(mHora[1]);
+        const minuto = Number(mHora[2]);
+
+        if (mes < 1 || mes > 12 || dia < 1 || dia > 31 || hora > 23 || minuto > 59 || ano < 2020) {
+            return { erro: 'Data ou horário da ocorrência inválido.' };
+        }
+
+        const dataObj = new Date(ano, mes - 1, dia, hora, minuto, 0);
+        if (
+            dataObj.getFullYear() !== ano ||
+            dataObj.getMonth() !== mes - 1 ||
+            dataObj.getDate() !== dia
+        ) {
+            return { erro: 'A data informada não existe no calendário.' };
+        }
+
+        const limiteFuturo = new Date(Date.now() + 5 * 60 * 1000);
+        if (dataObj > limiteFuturo) {
+            return { erro: 'A data e o horário da ocorrência não podem estar no futuro.' };
+        }
+
+        const iso = `${ano}-${String(mes).padStart(2, '0')}-${String(dia).padStart(2, '0')}T${String(hora).padStart(2, '0')}:${String(minuto).padStart(2, '0')}:00`;
+        return { iso };
     };
 
     const abrirModalFormulario = () => {
@@ -558,6 +645,7 @@ export default function MapboxView() {
             Alert.alert("Atenção", "Toque na rua ou local exato no mapa onde ocorreu o incidente.");
             return;
         }
+        definirDataHora(new Date());
         setModalVisivel(true);
     };
 
@@ -568,15 +656,33 @@ export default function MapboxView() {
         setModalVisivel(false);
     };
 
-    // Envia os dados para a API Spring Boot
+    // Envia os dados para a API Spring Boot (com validação mínima - R19 e R22)
     const registrarOcorrencia = async () => {
         if (!tipoSelecionado) {
-            Alert.alert("Atenção", "Selecione o tipo de ocorrência.");
+            Alert.alert("Informações Mínimas", "Selecione o tipo de ocorrência antes de enviar.");
             return;
         }
 
         if (!coordSelecionada) {
-            Alert.alert("Atenção", "Coordenadas não identificadas. Toque novamente no mapa.");
+            Alert.alert("Informações Mínimas", "Coordenadas não identificadas. Toque novamente no mapa.");
+            return;
+        }
+
+        const { iso: dataOcorrenciaIso, erro: erroDataHora } = parseDataHoraOcorrencia(
+            dataOcorrenciaTexto,
+            horaOcorrenciaTexto
+        );
+        if (erroDataHora || !dataOcorrenciaIso) {
+            Alert.alert("Data e Horário Inválidos", erroDataHora || "Verifique a data e o horário informados.");
+            return;
+        }
+
+        const descricaoLimpa = descricao.trim();
+        if (descricaoLimpa.length < 10) {
+            Alert.alert(
+                "Informações Mínimas",
+                "Escreva uma descrição com pelo menos 10 caracteres explicando o ocorrido para ajudar outras mulheres."
+            );
             return;
         }
 
@@ -584,9 +690,10 @@ export default function MapboxView() {
         const payload = {
             latitude: coordSelecionada[1],
             longitude: coordSelecionada[0],
-            descricao: (prefixoEndereco + descricao.trim()).trim(),
+            descricao: (prefixoEndereco + descricaoLimpa).trim(),
             tipoOcorrenciaId: tipoSelecionado.id,
             usuarioId: usuario?.id ?? 1,
+            dataOcorrencia: dataOcorrenciaIso,
         };
 
         setEnviando(true);
@@ -601,7 +708,10 @@ export default function MapboxView() {
             carregarZonasRisco(); // Atualiza também os níveis das zonas recalculadas
         } catch (err: any) {
             console.error("Erro ao salvar relato:", err);
-            Alert.alert("Erro", "Não foi possível enviar o relato. Verifique a conexão com o servidor.");
+            const msgErro =
+                err?.response?.data?.erro ||
+                "Não foi possível enviar o relato. Verifique a conexão com o servidor.";
+            Alert.alert("Erro ao Registrar", msgErro);
         } finally {
             setEnviando(false);
         }
@@ -611,6 +721,8 @@ export default function MapboxView() {
         setModalVisivel(false);
         setTipoSelecionado(null);
         setDescricao('');
+        setDataOcorrenciaTexto('');
+        setHoraOcorrenciaTexto('');
         setModoRelatoAtivo(false);
         setCoordSelecionada(null);
         setEnderecoSelecionado('');
@@ -649,8 +761,8 @@ export default function MapboxView() {
                             setTextoBusca={setTextoBusca}
                             placeholder={
                                 modoRelatoAtivo
-                                    ? "Buscar local do incidente"
-                                    : "Pesquise um local de destino"
+                                    ? "Local da ocorrência"
+                                    : "Pesquise um local"
                             }
                             onBuscar={modoRelatoAtivo ? buscarLocalParaRelato : buscarRota}
                             onLimpar={modoRelatoAtivo ? () => setTextoBusca('') : limparRota}
@@ -662,11 +774,14 @@ export default function MapboxView() {
             {/* Banner de instrução quando o modo de posicionamento está ativo */}
             {modoRelatoAtivo && !coordSelecionada && (
                 <View style={styles.bannerModoRelato}>
-                    <Text style={styles.textoBannerModoRelato}>
-                        📍 Toque na rua ou calçada onde ocorreu o incidente
-                    </Text>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flex: 1 }}>
+                        <Ionicons name="location-outline" size={16} color="#E7267B" />
+                        <Text style={styles.textoBannerModoRelato}>
+                            Toque no mapa ou pesquise o local da ocorrência
+                        </Text>
+                    </View>
                     <TouchableOpacity onPress={cancelarModoRelato} style={styles.botaoFecharBanner}>
-                        <Text style={styles.textoFecharBanner}>✕ Sair</Text>
+                        <Text style={styles.textoFecharBanner}>Sair</Text>
                     </TouchableOpacity>
                 </View>
             )}
@@ -692,14 +807,17 @@ export default function MapboxView() {
                 </Text>
             </TouchableOpacity>
 
-            {/* Botão de Atalho para Cadastrar Ponto de Acolhimento */}
-            {!modoRelatoAtivo && opcoesRotas.length === 0 && (
+            {/* Botão de Atalho para Cadastrar Ponto de Acolhimento (somente Administradora) */}
+            {isAdmin && !modoRelatoAtivo && opcoesRotas.length === 0 && (
                 <TouchableOpacity
                     style={styles.botaoAdicionarPonto}
                     activeOpacity={0.85}
-                    onPress={() => router.push('/cadastrarponto' as any)}
+                    onPress={() => router.push('/cadastrar-ponto?modo=novo' as any)}
                 >
-                    <Text style={styles.textoBotaoAdicionarPonto}>+ 🏠 Novo Abrigo</Text>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
+                        <MaterialCommunityIcons name="home-plus-outline" size={16} color="#4338CA" />
+                        <Text style={styles.textoBotaoAdicionarPonto}>Novo Abrigo</Text>
+                    </View>
                 </TouchableOpacity>
             )}
 
@@ -712,12 +830,12 @@ export default function MapboxView() {
                             style={styles.botaoFecharLegendaCard}
                             onPress={() => setLegendaVisivel(false)}
                         >
-                            <Text style={styles.textoFecharLegendaCard}>✕</Text>
+                            <Ionicons name="close" size={16} color="#4B5563" />
                         </TouchableOpacity>
                     </View>
 
                     <View style={styles.itemLegenda}>
-                        <Text style={styles.iconeLegenda}>📍</Text>
+                        <Ionicons name="location" size={16} color="#2563EB" />
                         <Text style={styles.textoLegenda}>Pino Azul: Sua localização atual</Text>
                     </View>
 
@@ -742,12 +860,12 @@ export default function MapboxView() {
                     </View>
 
                     <View style={styles.itemLegenda}>
-                        <Text style={styles.iconeLegenda}>⚠️</Text>
+                        <Ionicons name="warning" size={16} color="#F59E0B" />
                         <Text style={styles.textoLegenda}>Alerta: Relato de Usuária</Text>
                     </View>
 
                     <View style={styles.itemLegenda}>
-                        <Text style={styles.iconeLegenda}>🏠</Text>
+                        <MaterialCommunityIcons name="home-heart" size={16} color="#4338CA" />
                         <Text style={styles.textoLegenda}>Ponto de Acolhimento / Apoio</Text>
                     </View>
 
@@ -794,7 +912,7 @@ export default function MapboxView() {
 
                         <Mapbox.Callout title="Sua Localização">
                             <View style={styles.balaoInfo}>
-                                <Text style={styles.tituloBalao}>📍 Você está aqui</Text>
+                                <Text style={styles.tituloBalao}>Você está aqui</Text>
                             </View>
                         </Mapbox.Callout>
                     </Mapbox.PointAnnotation>
@@ -808,7 +926,13 @@ export default function MapboxView() {
                         anchor={{ x: 0.5, y: 1 }}
                     >
                         <View style={styles.marcadorTemp}>
-                            <Text style={styles.textoMarcadorTemp}>📍</Text>
+                            <View style={[styles.pinoCabeca, styles.pinoRosa]}>
+                                <View style={styles.pinoCirculoInterno}>
+                                    <View style={styles.pinoPontoCentroRosa} />
+                                </View>
+                            </View>
+                            <View style={[styles.pinoPonta, styles.pinoPontaRosa]} />
+                            <View style={styles.pinoSombra} />
                         </View>
                     </Mapbox.PointAnnotation>
                 )}
@@ -847,7 +971,7 @@ export default function MapboxView() {
                         coordinate={[relato.longitude, relato.latitude]}
                     >
                         <View style={styles.marcadorRelato}>
-                            <Text style={styles.textoMarcadorRelato}>⚠️</Text>
+                            <Text style={styles.textoMarcadorRelato}>!</Text>
                         </View>
 
                         <Mapbox.Callout title={relato.tipoOcorrenciaNome || 'Relato'}>
@@ -857,6 +981,11 @@ export default function MapboxView() {
                                 </Text>
                                 {relato.descricao ? (
                                     <Text style={styles.textoBalaoDescricao}>"{relato.descricao}"</Text>
+                                ) : null}
+                                {formatarDataParaExibicao(relato.dataOcorrencia || relato.dataCriacao) ? (
+                                    <Text style={styles.textoBalaoSub}>
+                                        Data: {formatarDataParaExibicao(relato.dataOcorrencia || relato.dataCriacao)}
+                                    </Text>
                                 ) : null}
                                 <Text style={styles.textoBalaoSub}>
                                     Status: {relato.status || 'Ativo'}
@@ -875,7 +1004,12 @@ export default function MapboxView() {
                         onSelected={() => setPontoSelecionado(ponto)}
                     >
                         <View style={styles.marcadorPontoAcolhimento}>
-                            <Text style={styles.textoMarcadorAcolhimento}>🏠</Text>
+                            <View style={styles.casaIconeWrapper}>
+                                <View style={styles.casaTelhado} />
+                                <View style={styles.casaCorpo}>
+                                    <View style={styles.casaPorta} />
+                                </View>
+                            </View>
                         </View>
 
                         <Mapbox.Callout title={ponto.nomePonto}>
@@ -961,9 +1095,15 @@ export default function MapboxView() {
                     </View>
 
                     <View style={styles.detalhesPontoContainer}>
-                        <Text style={styles.textoEnderecoPonto}>📍 {pontoSelecionado.endereco}</Text>
+                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                            <Ionicons name="location-outline" size={15} color="#4B5563" />
+                            <Text style={[styles.textoEnderecoPonto, { flex: 1 }]}>{pontoSelecionado.endereco}</Text>
+                        </View>
                         {pontoSelecionado.telefone ? (
-                            <Text style={styles.textoTelefonePonto}>📞 {pontoSelecionado.telefone}</Text>
+                            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                                <Ionicons name="call-outline" size={15} color="#4B5563" />
+                                <Text style={styles.textoTelefonePonto}>{pontoSelecionado.telefone}</Text>
+                            </View>
                         ) : null}
                         <View style={styles.badgeVagasContainer}>
                             <View style={styles.badgeVagas}>
@@ -972,23 +1112,25 @@ export default function MapboxView() {
                                 </Text>
                             </View>
 
-                            {/* Gestão rápida de vagas para Administração (R36) */}
-                            <View style={styles.botoesAjusteVagasWrapper}>
-                                <TouchableOpacity
-                                    style={styles.botaoAjusteVaga}
-                                    activeOpacity={0.7}
-                                    onPress={() => handleAjustarVagas(pontoSelecionado, -1)}
-                                >
-                                    <Text style={styles.textoBotaoAjusteVaga}>-1</Text>
-                                </TouchableOpacity>
-                                <TouchableOpacity
-                                    style={styles.botaoAjusteVaga}
-                                    activeOpacity={0.7}
-                                    onPress={() => handleAjustarVagas(pontoSelecionado, 1)}
-                                >
-                                    <Text style={styles.textoBotaoAjusteVaga}>+1</Text>
-                                </TouchableOpacity>
-                            </View>
+                            {/* Gestão rápida de vagas (somente Administradora) */}
+                            {isAdmin && (
+                                <View style={styles.botoesAjusteVagasWrapper}>
+                                    <TouchableOpacity
+                                        style={styles.botaoAjusteVaga}
+                                        activeOpacity={0.7}
+                                        onPress={() => handleAjustarVagas(pontoSelecionado, -1)}
+                                    >
+                                        <Text style={styles.textoBotaoAjusteVaga}>-1</Text>
+                                    </TouchableOpacity>
+                                    <TouchableOpacity
+                                        style={styles.botaoAjusteVaga}
+                                        activeOpacity={0.7}
+                                        onPress={() => handleAjustarVagas(pontoSelecionado, 1)}
+                                    >
+                                        <Text style={styles.textoBotaoAjusteVaga}>+1</Text>
+                                    </TouchableOpacity>
+                                </View>
+                            )}
                         </View>
                     </View>
 
@@ -1002,7 +1144,10 @@ export default function MapboxView() {
                             tracarRotaAteDestino(coords, nome);
                         }}
                     >
-                        <Text style={styles.textoBotaoTracarRotaPonto}>🛡️ Traçar Rota Segura até aqui</Text>
+                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                            <Ionicons name="shield-checkmark-outline" size={18} color="#FFFFFF" />
+                            <Text style={styles.textoBotaoTracarRotaPonto}>Traçar Rota Segura até aqui</Text>
+                        </View>
                     </TouchableOpacity>
                 </View>
             )}
@@ -1052,14 +1197,19 @@ export default function MapboxView() {
                                         {opcao.tempoMin} <Text style={styles.distanciaRota}>({opcao.distanciaKm})</Text>
                                     </Text>
 
-                                    <View style={styles.rodapeCardRota}>
+                                    <View style={[styles.rodapeCardRota, { flexDirection: 'row', alignItems: 'center', gap: 4 }]}>
+                                        <Ionicons
+                                            name={opcao.quantidadeZonasCruzadas === 0 ? 'checkmark-circle' : 'warning'}
+                                            size={14}
+                                            color={opcao.quantidadeZonasCruzadas === 0 ? '#2E7D32' : '#D81B60'}
+                                        />
                                         <Text style={[
                                             styles.statusRiscoRota,
                                             opcao.quantidadeZonasCruzadas === 0 ? styles.riscoZero : styles.riscoAlerta
                                         ]}>
                                             {opcao.quantidadeZonasCruzadas === 0
-                                                ? '✅ 0 áreas de risco'
-                                                : `⚠️ Cruza ${opcao.quantidadeZonasCruzadas} área(s)`}
+                                                ? '0 áreas de risco'
+                                                : `Cruza ${opcao.quantidadeZonasCruzadas} área(s)`}
                                         </Text>
                                     </View>
                                 </TouchableOpacity>
@@ -1098,7 +1248,10 @@ export default function MapboxView() {
                                 {enderecoSelecionado}
                             </Text>
                         )}
-                        <Text style={styles.dicaAjuste}>💡 Toque em outro ponto da rua para ajustar o local</Text>
+                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 4 }}>
+                            <Ionicons name="bulb-outline" size={13} color="#6B7280" />
+                            <Text style={[styles.dicaAjuste, { marginTop: 0 }]}>Toque em outro ponto da rua para ajustar o local</Text>
+                        </View>
                     </View>
 
                     <View style={styles.acoesBarraConfirmacao}>
@@ -1106,7 +1259,7 @@ export default function MapboxView() {
                             style={styles.botaoCancelarSelecao}
                             onPress={cancelarModoRelato}
                         >
-                            <Text style={styles.textoBotaoCancelarSelecao}>✕</Text>
+                            <Ionicons name="close" size={18} color="#4B5563" />
                         </TouchableOpacity>
 
                         <TouchableOpacity
@@ -1114,7 +1267,10 @@ export default function MapboxView() {
                             onPress={abrirModalFormulario}
                             disabled={buscandoEndereco}
                         >
-                            <Text style={styles.textoBotaoConfirmarLocal}>Confirmar Local e Continuar ➔</Text>
+                            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                                <Text style={styles.textoBotaoConfirmarLocal}>Confirmar Local e Continuar</Text>
+                                <Ionicons name="arrow-forward" size={16} color="#FFFFFF" />
+                            </View>
                         </TouchableOpacity>
                     </View>
                 </View>
@@ -1137,83 +1293,123 @@ export default function MapboxView() {
             >
                 <View style={styles.modalFundo}>
                     <View style={styles.modalCartao}>
-                        <Text style={styles.modalTitulo}>Registrar Situação de Risco</Text>
+                        <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
+                            <Text style={styles.modalTitulo}>Registrar Situação de Risco</Text>
 
-                        {/* Nome do Local Confirmado em vez de latitude/longitude */}
-                        <View style={styles.caixaEnderecoConfirmado}>
-                            <Text style={styles.iconeEndereco}>📍</Text>
-                            <View style={{ flex: 1 }}>
-                                <Text style={styles.labelEnderecoConfirmado}>Local do Incidente:</Text>
-                                <Text style={styles.textoEnderecoConfirmado} numberOfLines={2}>
-                                    {enderecoSelecionado || "Local marcado no mapa"}
-                                </Text>
+                            {/* Nome do Local Confirmado em vez de latitude/longitude */}
+                            <View style={styles.caixaEnderecoConfirmado}>
+                                <Ionicons name="location" size={20} color="#E7267B" />
+                                <View style={{ flex: 1 }}>
+                                    <Text style={styles.labelEnderecoConfirmado}>Local do Incidente:</Text>
+                                    <Text style={styles.textoEnderecoConfirmado} numberOfLines={2}>
+                                        {enderecoSelecionado || "Local marcado no mapa"}
+                                    </Text>
+                                </View>
+                                <TouchableOpacity
+                                    style={styles.botaoAlterarLocal}
+                                    onPress={() => setModalVisivel(false)}
+                                >
+                                    <Text style={styles.textoBotaoAlterarLocal}>Ajustar</Text>
+                                </TouchableOpacity>
                             </View>
-                            <TouchableOpacity
-                                style={styles.botaoAlterarLocal}
-                                onPress={() => setModalVisivel(false)}
-                            >
-                                <Text style={styles.textoBotaoAlterarLocal}>Ajustar</Text>
-                            </TouchableOpacity>
-                        </View>
 
-                        <Text style={styles.modalSubtitulo}>Selecione o tipo de ocorrência:</Text>
-                        <View style={styles.listaTipos}>
-                            {tiposOcorrencia.map((tipo) => {
-                                const selecionado = tipoSelecionado?.id === tipo.id;
-                                return (
-                                    <TouchableOpacity
-                                        key={tipo.id}
-                                        style={[
-                                            styles.botaoTipo,
-                                            selecionado && styles.botaoTipoSelecionado,
-                                        ]}
-                                        onPress={() => setTipoSelecionado(tipo)}
-                                    >
-                                        <Text
+                            <Text style={styles.modalSubtitulo}>Tipo de ocorrência *:</Text>
+                            <View style={styles.listaTipos}>
+                                {tiposOcorrencia.map((tipo) => {
+                                    const selecionado = tipoSelecionado?.id === tipo.id;
+                                    return (
+                                        <TouchableOpacity
+                                            key={tipo.id}
                                             style={[
-                                                styles.textoBotaoTipo,
-                                                selecionado && styles.textoBotaoTipoSelecionado,
+                                                styles.botaoTipo,
+                                                selecionado && styles.botaoTipoSelecionado,
                                             ]}
+                                            onPress={() => setTipoSelecionado(tipo)}
                                         >
-                                            {tipo.nome}
-                                        </Text>
-                                    </TouchableOpacity>
-                                );
-                            })}
-                        </View>
+                                            <Text
+                                                style={[
+                                                    styles.textoBotaoTipo,
+                                                    selecionado && styles.textoBotaoTipoSelecionado,
+                                                ]}
+                                            >
+                                                {tipo.nome}
+                                            </Text>
+                                        </TouchableOpacity>
+                                    );
+                                })}
+                            </View>
 
-                        <Text style={styles.modalSubtitulo}>Contexto / Descrição (opcional):</Text>
-                        <TextInput
-                            style={styles.inputDescricao}
-                            placeholder="Descreva o que aconteceu ou detalhes do local..."
-                            placeholderTextColor="#999"
-                            value={descricao}
-                            onChangeText={setDescricao}
-                            multiline
-                            maxLength={500}
-                        />
+                            {/* Data e Horário da Ocorrência (R19) */}
+                            <Text style={styles.modalSubtitulo}>Data e horário da ocorrência *:</Text>
+                            <View style={styles.linhaDataHora}>
+                                <TextInput
+                                    style={styles.inputDataHora}
+                                    placeholder="DD/MM/AAAA"
+                                    placeholderTextColor="#999"
+                                    keyboardType="numeric"
+                                    maxLength={10}
+                                    value={dataOcorrenciaTexto}
+                                    onChangeText={(t) => setDataOcorrenciaTexto(formatarDataMask(t))}
+                                />
+                                <TextInput
+                                    style={styles.inputDataHora}
+                                    placeholder="HH:MM"
+                                    placeholderTextColor="#999"
+                                    keyboardType="numeric"
+                                    maxLength={5}
+                                    value={horaOcorrenciaTexto}
+                                    onChangeText={(t) => setHoraOcorrenciaTexto(formatarHoraMask(t))}
+                                />
+                            </View>
 
-                        <View style={styles.modalBotoes}>
-                            <TouchableOpacity
-                                style={styles.botaoCancelar}
-                                onPress={fecharModal}
-                                disabled={enviando}
+                            {/* Descrição obrigatória com mínimo de caracteres (R22) */}
+                            <Text style={styles.modalSubtitulo}>Descrição do ocorrido * (mín. 10 caracteres):</Text>
+                            <TextInput
+                                style={styles.inputDescricao}
+                                placeholder="Descreva o que aconteceu ou detalhes do local..."
+                                placeholderTextColor="#999"
+                                value={descricao}
+                                onChangeText={setDescricao}
+                                multiline
+                                maxLength={500}
+                            />
+                            <Text
+                                style={[
+                                    styles.contadorDescricao,
+                                    descricao.trim().length >= 10 && styles.contadorDescricaoOk,
+                                ]}
                             >
-                                <Text style={styles.textoBotaoCancelar}>Cancelar</Text>
-                            </TouchableOpacity>
+                                {descricao.trim().length >= 10
+                                    ? `✓ ${descricao.trim().length}/500 caracteres`
+                                    : `${descricao.trim().length}/10 caracteres mínimos`}
+                            </Text>
 
-                            <TouchableOpacity
-                                style={[styles.botaoSalvar, enviando && styles.botaoDesabilitado]}
-                                onPress={registrarOcorrencia}
-                                disabled={enviando}
-                            >
-                                {enviando ? (
-                                    <ActivityIndicator size="small" color="#fff" />
-                                ) : (
-                                    <Text style={styles.textoBotaoSalvar}>Registrar</Text>
-                                )}
-                            </TouchableOpacity>
-                        </View>
+                            <View style={styles.modalBotoes}>
+                                <TouchableOpacity
+                                    style={styles.botaoCancelar}
+                                    onPress={fecharModal}
+                                    disabled={enviando}
+                                >
+                                    <Text style={styles.textoBotaoCancelar}>Cancelar</Text>
+                                </TouchableOpacity>
+
+                                <TouchableOpacity
+                                    style={[
+                                        styles.botaoSalvar,
+                                        (enviando || !tipoSelecionado || descricao.trim().length < 10) &&
+                                        styles.botaoDesabilitado,
+                                    ]}
+                                    onPress={registrarOcorrencia}
+                                    disabled={enviando}
+                                >
+                                    {enviando ? (
+                                        <ActivityIndicator size="small" color="#fff" />
+                                    ) : (
+                                        <Text style={styles.textoBotaoSalvar}>Registrar</Text>
+                                    )}
+                                </TouchableOpacity>
+                            </View>
+                        </ScrollView>
                     </View>
                 </View>
             </Modal>

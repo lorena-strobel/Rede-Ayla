@@ -6,6 +6,7 @@ export interface UsuarioLogado {
   email: string;
   cpf: string;
   perfil: string; // 'USUARIA' | 'ADMIN'
+  identidadeVerificada?: boolean;
 }
 
 interface AuthContextData {

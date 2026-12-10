@@ -37,6 +37,36 @@ public class RelatoService {
     private final GeometryFactory geometryFactory = new GeometryFactory(new PrecisionModel(), 4326);
 
     public RelatoResponseDTO salvar(RelatoDTO dto) {
+        if (dto == null) {
+            throw new IllegalArgumentException("Os dados do relato são obrigatórios.");
+        }
+        if (dto.getLatitude() == null || dto.getLongitude() == null) {
+            throw new IllegalArgumentException("Informe a localização exata da ocorrência no mapa.");
+        }
+        if (dto.getLatitude() < -90.0 || dto.getLatitude() > 90.0
+                || dto.getLongitude() < -180.0 || dto.getLongitude() > 180.0) {
+            throw new IllegalArgumentException("Coordenadas geográficas inválidas.");
+        }
+        if (dto.getTipoOcorrenciaId() == null) {
+            throw new IllegalArgumentException("Selecione o tipo de ocorrência.");
+        }
+        if (dto.getUsuarioId() == null) {
+            throw new IllegalArgumentException("Usuária não identificada para o relato.");
+        }
+
+        // Valida informações mínimas na descrição (desconsiderando prefixo automático "[Endereço] ")
+        String descricaoBruta = dto.getDescricao() != null ? dto.getDescricao().trim() : "";
+        String descricaoSemPrefixo = descricaoBruta.replaceFirst("^\\[[^\\]]*\\]\\s*", "").trim();
+        if (descricaoSemPrefixo.length() < 10) {
+            throw new IllegalArgumentException("Informe uma descrição com pelo menos 10 caracteres explicando o ocorrido.");
+        }
+
+        // Valida data/hora da ocorrência (não pode estar no futuro)
+        LocalDateTime dataOcorrencia = dto.getDataOcorrencia() != null ? dto.getDataOcorrencia() : LocalDateTime.now();
+        if (dataOcorrencia.isAfter(LocalDateTime.now().plusMinutes(5))) {
+            throw new IllegalArgumentException("A data e o horário da ocorrência não podem estar no futuro.");
+        }
+
         Relato relato = new Relato();
         relato.setDataCriacao(LocalDateTime.now());
         relato.setDataAtualizacao(LocalDateTime.now());
@@ -46,19 +76,20 @@ public class RelatoService {
         relato.setLocalizacao(ponto);
 
         Usuario usuario = usuarioRepository.findById(dto.getUsuarioId())
-                .orElseThrow(() -> new RuntimeException("Usuário não encontrado"));
+                .orElseThrow(() -> new IllegalArgumentException("Usuário não encontrado."));
         TipoOcorrencia tipo = tipoOcorrenciaRepository.findById(dto.getTipoOcorrenciaId())
-                .orElseThrow(() -> new RuntimeException("Tipo de ocorrência não encontrado"));
+                .orElseThrow(() -> new IllegalArgumentException("Tipo de ocorrência não encontrado."));
 
         relato.setUsuario(usuario);
         relato.setTipoOcorrencia(tipo);
-        relato.setDescricao(dto.getDescricao());
-        relato.setDataOcorrencia(dto.getDataOcorrencia() != null ? dto.getDataOcorrencia() : LocalDateTime.now());
+        relato.setDescricao(descricaoBruta);
+        relato.setDataOcorrencia(dataOcorrencia);
 
         Relato relatoSalvo = relatoRepository.save(relato);
 
-        // Atualiza a classificação de risco das zonas impactadas
+        // Avalia geração automática de nova zona por densidade e recalcula zonas impactadas
         try {
+            calculoRiscoService.avaliarGeracaoAutomaticaZona(relatoSalvo);
             calculoRiscoService.recalcularTodasZonas();
         } catch (Exception e) {
             // Continua mesmo se houver aviso no cálculo
@@ -100,8 +131,9 @@ public class RelatoService {
         relato.setDataAtualizacao(LocalDateTime.now());
         Relato atualizado = relatoRepository.save(relato);
 
-        // Recalcula a classificação de risco das zonas após aprovação/rejeição
+        // Avalia geração automática de nova zona (ex: relato crítico aprovado) e recalcula zonas
         try {
+            calculoRiscoService.avaliarGeracaoAutomaticaZona(atualizado);
             calculoRiscoService.recalcularTodasZonas();
         } catch (Exception e) {
             // Continua mesmo se houver aviso no cálculo

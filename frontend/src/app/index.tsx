@@ -9,6 +9,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
+import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { useAuth } from '@/contexts/AuthContext';
 
 // Cores da identidade visual da Rede Ayla
@@ -28,6 +29,78 @@ export default function HomeScreen() {
     router.push('/mapa');
   };
 
+  // 1. Primeira tela ao instalar/abrir o app (usuária ainda não autenticada)
+  if (!usuario) {
+    return (
+      <SafeAreaView style={styles.safeArea}>
+        <ScrollView
+          contentContainerStyle={styles.scrollContent}
+          bounces={false}
+          showsVerticalScrollIndicator={false}>
+          {/* Logo centralizada */}
+          <View style={styles.logoSection}>
+            <View style={styles.logoCard}>
+              <Image
+                source={require('@/assets/images/logo.png')}
+                style={styles.logoImage}
+                resizeMode="contain"
+              />
+            </View>
+
+            <View style={styles.brandTitleRow}>
+              <Text style={styles.brandTextRede}>REDE </Text>
+              <Text style={styles.brandTextAyla}>AYLA</Text>
+            </View>
+
+            <Text style={styles.welcomeSubtitle}>
+              Rotas seguras, relatos colaborativos e pontos de acolhimento ao seu alcance.
+            </Text>
+          </View>
+
+          {/* Ações iniciais: Entrar e Criar Conta */}
+          <View style={styles.welcomeActions}>
+            <TouchableOpacity
+              style={styles.mainCtaButton}
+              activeOpacity={0.85}
+              onPress={() => router.push('/login' as never)}>
+              <Ionicons
+                name="log-in-outline"
+                size={24}
+                color="#FFFFFF"
+                style={styles.ctaIconLeft}
+              />
+              <View style={styles.mainCtaTextContainer}>
+                <Text style={styles.mainCtaTitle}>Entrar</Text>
+                <Text style={styles.mainCtaSubtitle}>Acesse sua conta existente</Text>
+              </View>
+              <Ionicons name="arrow-forward" size={20} color="#FFFFFF" />
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={styles.createAccountButton}
+              activeOpacity={0.85}
+              onPress={() => router.push('/cadastro' as never)}>
+              <Ionicons
+                name="person-add-outline"
+                size={22}
+                color={BRAND_COLORS.blueDark}
+                style={styles.ctaIconLeft}
+              />
+              <View style={styles.mainCtaTextContainer}>
+                <Text style={styles.createAccountTitle}>Criar Conta</Text>
+                <Text style={styles.createAccountSubtitle}>
+                  Cadastre-se gratuitamente na Rede Ayla
+                </Text>
+              </View>
+              <Ionicons name="chevron-forward" size={20} color={BRAND_COLORS.blueDark} />
+            </TouchableOpacity>
+          </View>
+        </ScrollView>
+      </SafeAreaView>
+    );
+  }
+
+  // 2. Tela principal após login (Usuária ou Administradora)
   return (
     <SafeAreaView style={styles.safeArea}>
       <ScrollView
@@ -36,54 +109,46 @@ export default function HomeScreen() {
         showsVerticalScrollIndicator={false}>
         {/* Faixa de Sessão / Conta no topo */}
         <View style={styles.userBar}>
-          {usuario ? (
-            <View style={styles.userInfoCard}>
-              <View style={{ flex: 1 }}>
-                <Text style={styles.userGreeting}>Olá, {usuario.login}</Text>
-                <View style={styles.userBadgesRow}>
-                  <View
+          <View style={styles.userInfoCard}>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.userGreeting}>Olá, {usuario.login}</Text>
+              <View style={styles.userBadgesRow}>
+                <View
+                  style={[
+                    styles.perfilBadge,
+                    isAdmin ? styles.perfilBadgeAdmin : styles.perfilBadgeUsuaria,
+                  ]}>
+                  <Text
                     style={[
-                      styles.perfilBadge,
-                      isAdmin ? styles.perfilBadgeAdmin : styles.perfilBadgeUsuaria,
+                      styles.perfilBadgeTexto,
+                      isAdmin ? styles.perfilBadgeTextoAdmin : styles.perfilBadgeTextoUsuaria,
                     ]}>
-                    <Text
-                      style={[
-                        styles.perfilBadgeTexto,
-                        isAdmin ? styles.perfilBadgeTextoAdmin : styles.perfilBadgeTextoUsuaria,
-                      ]}>
-                      {isAdmin ? '🛡️ ADMINISTRADORA' : '👩 USUÁRIA'}
-                    </Text>
-                  </View>
+                    {isAdmin ? 'ADMINISTRADORA' : 'USUÁRIA'}
+                  </Text>
                 </View>
-              </View>
 
-              <View style={styles.userActionsRow}>
-                <TouchableOpacity
-                  style={styles.smallBtn}
-                  onPress={() => router.push('/cadastro?modo=editar' as never)}>
-                  <Text style={styles.smallBtnText}>Editar</Text>
-                </TouchableOpacity>
-                <TouchableOpacity
-                  style={[styles.smallBtn, styles.smallBtnSair]}
-                  onPress={logout}>
-                  <Text style={[styles.smallBtnText, styles.smallBtnSairText]}>Sair</Text>
-                </TouchableOpacity>
+                {usuario.identidadeVerificada && (
+                  <View style={styles.verificadaBadge}>
+                    <Ionicons name="checkmark-circle" size={12} color="#15803D" />
+                    <Text style={styles.verificadaBadgeTexto}>VERIFICADA</Text>
+                  </View>
+                )}
               </View>
             </View>
-          ) : (
-            <View style={styles.authButtonsRow}>
+
+            <View style={styles.userActionsRow}>
               <TouchableOpacity
-                style={styles.authBtnOutline}
-                onPress={() => router.push('/login' as never)}>
-                <Text style={styles.authBtnOutlineText}>Entrar</Text>
+                style={styles.smallBtn}
+                onPress={() => router.push('/cadastro?modo=editar' as never)}>
+                <Text style={styles.smallBtnText}>Editar</Text>
               </TouchableOpacity>
               <TouchableOpacity
-                style={styles.authBtnSolid}
-                onPress={() => router.push('/cadastro' as never)}>
-                <Text style={styles.authBtnSolidText}>Criar Conta</Text>
+                style={[styles.smallBtn, styles.smallBtnSair]}
+                onPress={logout}>
+                <Text style={[styles.smallBtnText, styles.smallBtnSairText]}>Sair</Text>
               </TouchableOpacity>
             </View>
-          )}
+          </View>
         </View>
 
         {/* Logo centralizada */}
@@ -96,7 +161,6 @@ export default function HomeScreen() {
             />
           </View>
 
-          {/* Nome da Marca */}
           <View style={styles.brandTitleRow}>
             <Text style={styles.brandTextRede}>REDE </Text>
             <Text style={styles.brandTextAyla}>AYLA</Text>
@@ -108,42 +172,59 @@ export default function HomeScreen() {
           style={styles.mainCtaButton}
           activeOpacity={0.85}
           onPress={handleIrParaMapa}>
+          <Ionicons name="map-outline" size={24} color="#FFFFFF" style={styles.ctaIconLeft} />
           <View style={styles.mainCtaTextContainer}>
             <Text style={styles.mainCtaTitle}>Explorar Mapa Seguro</Text>
-            <Text style={styles.mainCtaSubtitle}>Ver rotas seguras e alertas ao seu redor</Text>
-          </View>
-          <Text style={styles.mainCtaArrow}>➔</Text>
-        </TouchableOpacity>
-
-        {/* Botão de Cadastro / Gerenciamento de Pontos de Acolhimento */}
-        <TouchableOpacity
-          style={styles.secondaryCtaButton}
-          activeOpacity={0.85}
-          onPress={() => router.push('/cadastrar-ponto' as never)}>
-          <View style={styles.mainCtaTextContainer}>
-            <Text style={styles.secondaryCtaTitle}>🏠 Pontos de Acolhimento</Text>
-            <Text style={styles.secondaryCtaSubtitle}>
-              Cadastrar e atualizar locais físicos de apoio
+            <Text style={styles.mainCtaSubtitle}>
+              Ver rotas seguras, alertas e pontos de acolhimento
             </Text>
           </View>
-          <Text style={styles.secondaryCtaArrow}>➔</Text>
+          <Ionicons name="arrow-forward" size={20} color="#FFFFFF" />
         </TouchableOpacity>
 
-        {/* Área Administrativa (visível para Administradoras) */}
+        {/* Área Administrativa (visível SOMENTE para Administradoras) */}
         {isAdmin && (
           <View style={styles.adminSection}>
             <Text style={styles.adminSectionTitle}>ÁREA ADMINISTRATIVA</Text>
+
+            {/* Cadastro / Gerenciamento de Pontos de Acolhimento */}
+            <TouchableOpacity
+              style={styles.secondaryCtaButton}
+              activeOpacity={0.85}
+              onPress={() => router.push('/cadastrar-ponto' as never)}>
+              <MaterialCommunityIcons
+                name="home-heart"
+                size={24}
+                color="#4338CA"
+                style={styles.ctaIconLeft}
+              />
+              <View style={styles.mainCtaTextContainer}>
+                <Text style={styles.secondaryCtaTitle}>Pontos de Acolhimento</Text>
+                <Text style={styles.secondaryCtaSubtitle}>
+                  Cadastrar e atualizar locais físicos de apoio
+                </Text>
+              </View>
+              <Ionicons name="chevron-forward" size={20} color="#4338CA" />
+            </TouchableOpacity>
+
+            {/* Moderação de Relatos */}
             <TouchableOpacity
               style={styles.adminButton}
               activeOpacity={0.85}
               onPress={() => router.push('/moderar-relatos' as never)}>
+              <Ionicons
+                name="shield-checkmark-outline"
+                size={22}
+                color="#FFFFFF"
+                style={styles.ctaIconLeft}
+              />
               <View style={styles.mainCtaTextContainer}>
-                <Text style={styles.adminButtonTitle}>🛡️ Moderar Relatos</Text>
+                <Text style={styles.adminButtonTitle}>Moderar Relatos</Text>
                 <Text style={styles.adminButtonSubtitle}>
                   Aprovar ou rejeitar ocorrências enviadas
                 </Text>
               </View>
-              <Text style={styles.adminButtonArrow}>➔</Text>
+              <Ionicons name="chevron-forward" size={20} color="#FFFFFF" />
             </TouchableOpacity>
           </View>
         )}
@@ -165,40 +246,48 @@ const styles = StyleSheet.create({
     paddingHorizontal: 24,
     paddingVertical: 24,
   },
+  welcomeSubtitle: {
+    marginTop: 12,
+    fontSize: 14,
+    color: BRAND_COLORS.muted,
+    textAlign: 'center',
+    lineHeight: 20,
+    maxWidth: 300,
+  },
+  welcomeActions: {
+    width: '100%',
+    maxWidth: 340,
+    gap: 12,
+  },
+  ctaIconLeft: {
+    marginRight: 12,
+  },
+  createAccountButton: {
+    width: '100%',
+    maxWidth: 340,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1.5,
+    borderColor: BRAND_COLORS.blue,
+    borderRadius: 16,
+    paddingVertical: 15,
+    paddingHorizontal: 18,
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  createAccountTitle: {
+    color: BRAND_COLORS.blueDark,
+    fontSize: 16,
+    fontWeight: '700',
+    marginBottom: 2,
+  },
+  createAccountSubtitle: {
+    color: BRAND_COLORS.muted,
+    fontSize: 12,
+  },
   userBar: {
     width: '100%',
     maxWidth: 340,
     marginBottom: 24,
-  },
-  authButtonsRow: {
-    flexDirection: 'row',
-    gap: 10,
-  },
-  authBtnOutline: {
-    flex: 1,
-    paddingVertical: 10,
-    borderRadius: 12,
-    borderWidth: 1.5,
-    borderColor: BRAND_COLORS.blue,
-    alignItems: 'center',
-    backgroundColor: '#FFFFFF',
-  },
-  authBtnOutlineText: {
-    color: BRAND_COLORS.blueDark,
-    fontSize: 14,
-    fontWeight: '700',
-  },
-  authBtnSolid: {
-    flex: 1,
-    paddingVertical: 10,
-    borderRadius: 12,
-    backgroundColor: BRAND_COLORS.blue,
-    alignItems: 'center',
-  },
-  authBtnSolidText: {
-    color: '#FFFFFF',
-    fontSize: 14,
-    fontWeight: '700',
   },
   userInfoCard: {
     flexDirection: 'row',
@@ -219,7 +308,24 @@ const styles = StyleSheet.create({
   },
   userBadgesRow: {
     flexDirection: 'row',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: 6,
     marginTop: 4,
+  },
+  verificadaBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    borderRadius: 6,
+    backgroundColor: '#DCFCE7',
+  },
+  verificadaBadgeTexto: {
+    fontSize: 10,
+    fontWeight: '800',
+    color: '#15803D',
   },
   perfilBadge: {
     paddingHorizontal: 8,
@@ -311,7 +417,7 @@ const styles = StyleSheet.create({
     backgroundColor: BRAND_COLORS.pink,
     borderRadius: 16,
     paddingVertical: 16,
-    paddingHorizontal: 20,
+    paddingHorizontal: 18,
     flexDirection: 'row',
     alignItems: 'center',
     shadowColor: BRAND_COLORS.pink,
@@ -319,7 +425,7 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.32,
     shadowRadius: 14,
     elevation: 6,
-    marginBottom: 12,
+    marginBottom: 4,
   },
   mainCtaTextContainer: {
     flex: 1,
@@ -334,12 +440,6 @@ const styles = StyleSheet.create({
     color: 'rgba(255, 255, 255, 0.88)',
     fontSize: 12,
   },
-  mainCtaArrow: {
-    color: '#FFFFFF',
-    fontSize: 18,
-    fontWeight: '700',
-    marginLeft: 8,
-  },
   secondaryCtaButton: {
     width: '100%',
     maxWidth: 340,
@@ -351,6 +451,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 18,
     flexDirection: 'row',
     alignItems: 'center',
+    marginBottom: 10,
   },
   secondaryCtaTitle: {
     color: BRAND_COLORS.dark,
@@ -361,12 +462,6 @@ const styles = StyleSheet.create({
   secondaryCtaSubtitle: {
     color: BRAND_COLORS.muted,
     fontSize: 12,
-  },
-  secondaryCtaArrow: {
-    color: '#4338CA',
-    fontSize: 16,
-    fontWeight: '700',
-    marginLeft: 8,
   },
   adminSection: {
     width: '100%',
@@ -401,11 +496,5 @@ const styles = StyleSheet.create({
   adminButtonSubtitle: {
     color: 'rgba(255, 255, 255, 0.78)',
     fontSize: 12,
-  },
-  adminButtonArrow: {
-    color: '#FFFFFF',
-    fontSize: 16,
-    fontWeight: '700',
-    marginLeft: 8,
   },
 });

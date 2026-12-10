@@ -29,9 +29,13 @@ public class RelatoController {
     }
 
     @PostMapping
-    public ResponseEntity<RelatoResponseDTO> criar(@RequestBody RelatoDTO dto) {
-        RelatoResponseDTO novoRelato = relatoService.salvar(dto);
-        return ResponseEntity.status(HttpStatus.CREATED).body(novoRelato);
+    public ResponseEntity<?> criar(@RequestBody RelatoDTO dto) {
+        try {
+            RelatoResponseDTO novoRelato = relatoService.salvar(dto);
+            return ResponseEntity.status(HttpStatus.CREATED).body(novoRelato);
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(Map.of("erro", e.getMessage()));
+        }
     }
 
     @RequestMapping(value = "/{id}/status", method = {RequestMethod.PATCH, RequestMethod.PUT})

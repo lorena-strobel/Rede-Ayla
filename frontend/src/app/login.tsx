@@ -13,6 +13,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
+import { Ionicons } from '@expo/vector-icons';
 import { api } from '@/services/api';
 import { useAuth } from '@/contexts/AuthContext';
 
@@ -129,7 +130,8 @@ export default function LoginScreen() {
                   setSenha('123456');
                 }}
               >
-                <Text style={styles.textoChipAtalho}>👩 Usuária Padrão</Text>
+                <Ionicons name="person-outline" size={16} color={BRAND.pink} />
+                <Text style={styles.textoChipAtalho}>Usuária Padrão</Text>
               </TouchableOpacity>
 
               <TouchableOpacity
@@ -139,8 +141,9 @@ export default function LoginScreen() {
                   setSenha('admin123');
                 }}
               >
+                <Ionicons name="shield-checkmark-outline" size={16} color="#4338CA" />
                 <Text style={[styles.textoChipAtalho, styles.textoChipAdmin]}>
-                  🛡️ Administradora
+                  Administradora
                 </Text>
               </TouchableOpacity>
             </View>
@@ -280,6 +283,9 @@ const styles = StyleSheet.create({
   },
   chipAtalho: {
     flex: 1,
+    flexDirection: 'row',
+    justifyContent: 'center',
+    gap: 6,
     paddingVertical: 10,
     paddingHorizontal: 10,
     borderRadius: 10,

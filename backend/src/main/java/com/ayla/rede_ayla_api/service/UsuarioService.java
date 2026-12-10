@@ -35,15 +35,54 @@ public class UsuarioService {
         return new UsuarioResponseDTO(usuario);
     }
 
-    public UsuarioResponseDTO cadastrar(UsuarioCadastroDTO dto) {
-        if (dto.getLogin() == null || dto.getLogin().trim().isEmpty()) {
-            throw new IllegalArgumentException("Informe um nome de usuário (login).");
+    public static boolean isCpfValido(String cpf) {
+        if (cpf == null) return false;
+        String digitos = cpf.replaceAll("\\D", "");
+        if (digitos.length() != 11) return false;
+        if (digitos.matches("(\\d)\\1{10}")) return false;
+
+        try {
+            int soma1 = 0;
+            for (int i = 0; i < 9; i++) {
+                soma1 += (digitos.charAt(i) - '0') * (10 - i);
+            }
+            int resto1 = (soma1 * 10) % 11;
+            int dv1 = (resto1 == 10) ? 0 : resto1;
+            if (dv1 != (digitos.charAt(9) - '0')) return false;
+
+            int soma2 = 0;
+            for (int i = 0; i < 10; i++) {
+                soma2 += (digitos.charAt(i) - '0') * (11 - i);
+            }
+            int resto2 = (soma2 * 10) % 11;
+            int dv2 = (resto2 == 10) ? 0 : resto2;
+            return dv2 == (digitos.charAt(10) - '0');
+        } catch (Exception e) {
+            return false;
         }
-        if (dto.getEmail() == null || dto.getEmail().trim().isEmpty()) {
+    }
+
+    public static String formatarCpf(String cpf) {
+        String digitos = cpf.replaceAll("\\D", "");
+        if (digitos.length() != 11) return cpf.trim();
+        return digitos.substring(0, 3) + "." + digitos.substring(3, 6) + "."
+                + digitos.substring(6, 9) + "-" + digitos.substring(9, 11);
+    }
+
+    public static boolean isEmailValido(String email) {
+        if (email == null) return false;
+        return email.trim().matches("^[^\\s@]+@[^\\s@]+\\.[^\\s@]{2,}$");
+    }
+
+    public UsuarioResponseDTO cadastrar(UsuarioCadastroDTO dto) {
+        if (dto.getLogin() == null || dto.getLogin().trim().length() < 3) {
+            throw new IllegalArgumentException("Informe um nome de usuário com pelo menos 3 caracteres.");
+        }
+        if (dto.getEmail() == null || !isEmailValido(dto.getEmail())) {
             throw new IllegalArgumentException("Informe um e-mail válido.");
         }
-        if (dto.getCpf() == null || dto.getCpf().trim().isEmpty()) {
-            throw new IllegalArgumentException("Informe o CPF.");
+        if (dto.getCpf() == null || !isCpfValido(dto.getCpf())) {
+            throw new IllegalArgumentException("CPF inválido. Informe um CPF verdadeiro para verificação de identidade.");
         }
         if (dto.getSenha() == null || dto.getSenha().trim().length() < 6) {
             throw new IllegalArgumentException("A senha deve ter pelo menos 6 caracteres.");
@@ -51,7 +90,7 @@ public class UsuarioService {
 
         String login = dto.getLogin().trim();
         String email = dto.getEmail().trim().toLowerCase();
-        String cpf = dto.getCpf().trim();
+        String cpf = formatarCpf(dto.getCpf());
 
         if (usuarioRepository.buscarPorEmail(email).isPresent()) {
             throw new IllegalArgumentException("Este e-mail já está cadastrado.");
@@ -106,6 +145,9 @@ public class UsuarioService {
 
         if (dto.getLogin() != null && !dto.getLogin().trim().isEmpty()) {
             String novoLogin = dto.getLogin().trim();
+            if (novoLogin.length() < 3) {
+                throw new IllegalArgumentException("O nome de usuário deve ter pelo menos 3 caracteres.");
+            }
             usuarioRepository.buscarPorLogin(novoLogin)
                     .filter(u -> !u.getId().equals(id))
                     .ifPresent(u -> {
@@ -116,6 +158,9 @@ public class UsuarioService {
 
         if (dto.getEmail() != null && !dto.getEmail().trim().isEmpty()) {
             String novoEmail = dto.getEmail().trim().toLowerCase();
+            if (!isEmailValido(novoEmail)) {
+                throw new IllegalArgumentException("Informe um e-mail válido.");
+            }
             usuarioRepository.buscarPorEmail(novoEmail)
                     .filter(u -> !u.getId().equals(id))
                     .ifPresent(u -> {
@@ -125,13 +170,19 @@ public class UsuarioService {
         }
 
         if (dto.getCpf() != null && !dto.getCpf().trim().isEmpty()) {
-            String novoCpf = dto.getCpf().trim();
-            usuarioRepository.buscarPorCpf(novoCpf)
-                    .filter(u -> !u.getId().equals(id))
-                    .ifPresent(u -> {
-                        throw new IllegalArgumentException("Este CPF já está cadastrado.");
-                    });
-            usuario.setCpf(novoCpf);
+            String cpfRecebido = dto.getCpf().trim();
+            if (!cpfRecebido.equals(usuario.getCpf())) {
+                if (!isCpfValido(cpfRecebido)) {
+                    throw new IllegalArgumentException("CPF inválido. Informe um CPF verdadeiro para verificação de identidade.");
+                }
+                String novoCpf = formatarCpf(cpfRecebido);
+                usuarioRepository.buscarPorCpf(novoCpf)
+                        .filter(u -> !u.getId().equals(id))
+                        .ifPresent(u -> {
+                            throw new IllegalArgumentException("Este CPF já está cadastrado.");
+                        });
+                usuario.setCpf(novoCpf);
+            }
         }
 
         if (dto.getSenha() != null && !dto.getSenha().trim().isEmpty()) {

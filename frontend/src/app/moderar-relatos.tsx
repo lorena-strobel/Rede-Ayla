@@ -11,6 +11,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
+import { Ionicons } from '@expo/vector-icons';
 import { api } from '@/services/api';
 import { useAuth } from '@/contexts/AuthContext';
 
@@ -118,7 +119,7 @@ export default function ModerarRelatosScreen() {
     return (
       <SafeAreaView style={styles.safeArea}>
         <View style={styles.bloqueadoContainer}>
-          <Text style={styles.bloqueadoEmoji}>🔒</Text>
+          <Ionicons name="lock-closed-outline" size={44} color={BRAND.dark} style={{ marginBottom: 12 }} />
           <Text style={styles.bloqueadoTitulo}>Área restrita à Administração</Text>
           <Text style={styles.bloqueadoTexto}>
             Faça login com uma conta de perfil Administradora para aprovar ou rejeitar relatos.
@@ -207,7 +208,7 @@ export default function ModerarRelatosScreen() {
         >
           {relatosFiltrados.length === 0 ? (
             <View style={styles.vazioBox}>
-              <Text style={styles.vazioEmoji}>✅</Text>
+              <Ionicons name="checkmark-circle-outline" size={44} color="#15803D" style={{ marginBottom: 10 }} />
               <Text style={styles.vazioTitulo}>Nenhum relato nesta categoria</Text>
               <Text style={styles.vazioTexto}>
                 Puxe para baixo para atualizar ou selecione outro filtro acima.
@@ -236,9 +237,12 @@ export default function ModerarRelatosScreen() {
                 <View key={relato.id} style={styles.cardRelato}>
                   <View style={styles.cardTopo}>
                     <View style={{ flex: 1 }}>
-                      <Text style={styles.tipoOcorrencia}>
-                        ⚠️ {relato.tipoOcorrenciaNome || 'Ocorrência'}
-                      </Text>
+                      <View style={styles.linhaIcone}>
+                        <Ionicons name="warning-outline" size={16} color="#D97706" />
+                        <Text style={styles.tipoOcorrencia}>
+                          {relato.tipoOcorrenciaNome || 'Ocorrência'}
+                        </Text>
+                      </View>
                       <Text style={styles.metaTexto}>
                         Gravidade: {relato.gravidade || 'N/A'} (Nível {relato.nivelGravidade || '-'})
                       </Text>
@@ -257,15 +261,24 @@ export default function ModerarRelatosScreen() {
                   </Text>
 
                   <View style={styles.rodapeInfo}>
-                    <Text style={styles.rodapeTexto}>
-                      🕒 {formatarDataHora(relato.dataOcorrencia || relato.dataCriacao)}
-                    </Text>
+                    <View style={styles.linhaIcone}>
+                      <Ionicons name="time-outline" size={14} color={BRAND.muted} />
+                      <Text style={styles.rodapeTexto}>
+                        {formatarDataHora(relato.dataOcorrencia || relato.dataCriacao)}
+                      </Text>
+                    </View>
                     {relato.usuarioLogin ? (
-                      <Text style={styles.rodapeTexto}>👩 Enviado por: {relato.usuarioLogin}</Text>
+                      <View style={styles.linhaIcone}>
+                        <Ionicons name="person-outline" size={14} color={BRAND.muted} />
+                        <Text style={styles.rodapeTexto}>Enviado por: {relato.usuarioLogin}</Text>
+                      </View>
                     ) : null}
-                    <Text style={styles.rodapeTexto}>
-                      📍 Coordenadas: {relato.latitude?.toFixed(5)}, {relato.longitude?.toFixed(5)}
-                    </Text>
+                    <View style={styles.linhaIcone}>
+                      <Ionicons name="location-outline" size={14} color={BRAND.muted} />
+                      <Text style={styles.rodapeTexto}>
+                        Coordenadas: {relato.latitude?.toFixed(5)}, {relato.longitude?.toFixed(5)}
+                      </Text>
+                    </View>
                   </View>
 
                   <View style={styles.acoesRow}>
@@ -280,7 +293,10 @@ export default function ModerarRelatosScreen() {
                       {isProcessando ? (
                         <ActivityIndicator size="small" color="#FFFFFF" />
                       ) : (
-                        <Text style={styles.textoBotaoAcao}>✅ Aprovar</Text>
+                        <View style={styles.linhaIconeCentro}>
+                          <Ionicons name="checkmark-circle-outline" size={16} color="#FFFFFF" />
+                          <Text style={styles.textoBotaoAcao}>Aprovar</Text>
+                        </View>
                       )}
                     </TouchableOpacity>
 
@@ -295,7 +311,10 @@ export default function ModerarRelatosScreen() {
                       {isProcessando ? (
                         <ActivityIndicator size="small" color="#FFFFFF" />
                       ) : (
-                        <Text style={styles.textoBotaoAcao}>❌ Rejeitar</Text>
+                        <View style={styles.linhaIconeCentro}>
+                          <Ionicons name="close-circle-outline" size={16} color="#FFFFFF" />
+                          <Text style={styles.textoBotaoAcao}>Rejeitar</Text>
+                        </View>
                       )}
                     </TouchableOpacity>
                   </View>
@@ -555,6 +574,17 @@ const styles = StyleSheet.create({
     color: BRAND.muted,
     fontSize: 14,
     fontWeight: '600',
+  },
+  linhaIcone: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  linhaIconeCentro: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
   },
 });
 
