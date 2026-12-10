@@ -5,51 +5,51 @@ erDiagram
 
     PERFIS {
         BIGINT id PK
-        VARCHAR nome
+        VARCHAR nome UK
     }
 
     USUARIOS {
         BIGINT id PK
-        VARCHAR login
-        VARCHAR email
+        VARCHAR login UK
+        VARCHAR email UK
         VARCHAR senha
-        VARCHAR cpf
+        VARCHAR cpf UK
         BIGINT perfil_id FK
     }
 
     TIPO_OCORRENCIA {
         BIGINT id PK
-        VARCHAR nome
+        VARCHAR nome UK
         VARCHAR gravidade
-        BIGINT nivelGravidade
+        BIGINT nivel_gravidade
     }
 
     RELATOS {
         BIGINT id PK
-        GEOMETRY localizacao
+        GEOMETRY localizacao "Point SRID 4326"
         VARCHAR status
         TEXT descricao
-        TIMESTAMP dataCriacao
-        TIMESTAMP dataAtualizacao
-        TIMESTAMP dataOcorrencia
+        TIMESTAMP data_criacao
+        TIMESTAMP data_atualizacao
+        TIMESTAMP data_ocorrencia
         BIGINT usuario_id FK
         BIGINT tipo_ocorrencia_id FK
     }
 
     ZONA_RISCO {
         BIGINT id PK
-        VARCHAR nomeZona
-        BIGINT nivelAlerta
-        BIGINT raioAbrangencia
-        GEOMETRY centro
+        VARCHAR nome_zona
+        BIGINT nivel_alerta
+        BIGINT raio_abrangencia
+        GEOMETRY centro "Point SRID 4326"
     }
 
     PONTO_ACOLHIMENTO {
         BIGINT id PK
-        VARCHAR nomePonto
+        VARCHAR nome_ponto UK
         VARCHAR endereco
         VARCHAR telefone
-        INT capacidadePessoas
+        INT capacidade_pessoas
         INT vagas
-        GEOMETRY localizacao
+        GEOMETRY localizacao "Point SRID 4326"
     }
